@@ -26,6 +26,7 @@
   function startCheckout(button, buttons) {
     var checkoutType = String(button.getAttribute("data-pricing-checkout") || "").trim().toLowerCase();
     var originalText = button.textContent;
+    var source = button.getAttribute("data-pricing-source") || "pricing_page";
 
     if (button.disabled || button.getAttribute("aria-disabled") === "true") {
       return;
@@ -34,7 +35,7 @@
     if (window.FPWAnalytics && typeof window.FPWAnalytics.track === "function") {
       window.FPWAnalytics.track(
         checkoutType === "one_trip" ? "buy_one_trip_clicked" : (checkoutType === "monthly" ? "monthly_selected" : "annual_selected"),
-        { source: "pricing_page" }
+        { source: source }
       );
     }
 
@@ -55,7 +56,7 @@
         if (window.FPWAnalytics && typeof window.FPWAnalytics.track === "function") {
           window.FPWAnalytics.track("begin_checkout", {
             checkout_type: checkoutType || "premium",
-            source: "pricing_page"
+            source: source
           });
         }
         window.location.href = checkoutUrl;

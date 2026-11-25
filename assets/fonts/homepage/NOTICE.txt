@@ -1,0 +1,5 @@
+Open Sans
+Digitized data copyright (c) 2010–2011, Google Corporation.
+These faces were repackaged from the Debian fonts-open-sans distribution as WOFF.
+Font outlines and names were not modified.
+The Apache License 2.0 is included alongside these fonts.

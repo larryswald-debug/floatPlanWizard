@@ -406,6 +406,7 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
 </cfscript>
 <cfinclude template="includes/fpw_base_path.cfm">
 <cfset landingBasePath = request.fpwBase>
+<cfset request.fpwApprovedHomepage = structKeyExists(application, "premiumSendCreditModelEnabled") AND application.premiumSendCreditModelEnabled>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -437,8 +438,13 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
 <script type="application/ld+json"><cfoutput>#fpwHomeJsonLdText#</cfoutput></script>
 
   <link rel="icon" type="image/svg+xml" href="<cfoutput>#landingBasePath#</cfoutput>/assets/images/landing/fpw-logo.svg">
-  <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-conversion-landing.css?v=20261117-homepage-bahamas-card">
+  <cfif NOT request.fpwApprovedHomepage>
+    <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-conversion-landing.css?v=20261117-homepage-bahamas-card">
+  </cfif>
   <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/top-nav.css?v=20261028-approved-navigation">
+  <cfif request.fpwApprovedHomepage>
+    <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-homepage.css?v=20261125-header-wordmark">
+  </cfif>
   <style>
     .fpw-member-required-modal {
       position: fixed;
@@ -592,14 +598,13 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
       }
     }
 
-    /* Footer variant is selected in includes/footer.cfm. */
   </style>
 <cfinclude template="includes/analytics_ga4.cfm">
 <cfinclude template="includes/analytics_clarity.cfm">
 <cfinclude template="includes/trustedsite.cfm">
 <cfinclude template="includes/analytics_posthog.cfm">
 </head>
-<body id="top" class="fpw-home-page">
+<body id="top" class="fpw-home-page<cfif request.fpwApprovedHomepage> fpw-home-approved</cfif>">
 
 <cfinclude template="includes/prelaunch_top_nav.cfm">
 
@@ -624,9 +629,13 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
   </cfoutput>
 </cfif>
 
-<cfinclude template="partials/fpw-conversion-landing.cfm">
-
-<cfinclude template="includes/footer.cfm">
+<cfif request.fpwApprovedHomepage>
+  <cfinclude template="partials/fpw-homepage.cfm">
+  <script src="<cfoutput>#landingBasePath#</cfoutput>/assets/js/app/pricing.js?v=20261125"></script>
+<cfelse>
+  <cfinclude template="partials/fpw-conversion-landing.cfm">
+  <cfinclude template="includes/footer.cfm">
+</cfif>
 
   <script>
     (function () {

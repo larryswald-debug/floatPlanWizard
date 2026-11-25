@@ -4,6 +4,7 @@ topNavHasRequestBase = false;
 topNavHost = "";
 topNavIsProduction = false;
 topNavActive = "";
+topNavApprovedHome = structKeyExists(request, "fpwApprovedHomepage") AND request.fpwApprovedHomepage;
 topNavUserId = 0;
 topNavIsLoggedIn = false;
 topNavHasPremium = false;
@@ -444,15 +445,25 @@ topNavShowAppSubnav = topNavIsLoggedIn
 
     <div class="fpw-nav-shell">
       <div class="fpw-nav-inner">
-        <a class="fpw-brand" href="<cfif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm<cfelse>#topNavBasePath#/##top</cfif>" aria-label="FloatPlanWizard home">
-          <span class="fpw-brand__mark" aria-hidden="true">
-            #renderFpwNavIcon("brand-wheel", "fpw-helm-icon")#
-          </span>
+        <a class="fpw-brand" href="<cfif topNavApprovedHome>#topNavBasePath#/<cfelseif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm<cfelse>#topNavBasePath#/##top</cfif>" aria-label="FloatPlanWizard home">
+          <cfif topNavApprovedHome>
+            <span class="fpw-home-wordmark">
+              <svg width="27" height="27" viewBox="0 0 27 27" aria-hidden="true" focusable="false">
+                <ellipse cx="13.2" cy="13.4" rx="7.8" ry="7.9" fill="none" stroke="currentColor" stroke-width="1.25"/>
+                <path fill="currentColor" d="M13.2 0 14.8 11.9 27 13.4 15.2 14.9 13.2 27 12.1 14.9 0 13.7 11.9 11.7Z"/>
+              </svg>
+              <span>FloatPlanWizard</span>
+            </span>
+          <cfelse>
+            <span class="fpw-brand__mark" aria-hidden="true">
+              #renderFpwNavIcon("brand-wheel", "fpw-helm-icon")#
+            </span>
 
-          <span class="fpw-brand__text">
-            <span class="fpw-brand__name">FloatPlanWizard</span>
-            <span class="fpw-brand__tagline">Built for serious recreational boaters</span>
-          </span>
+            <span class="fpw-brand__text">
+              <span class="fpw-brand__name">FloatPlanWizard</span>
+              <span class="fpw-brand__tagline">Built for serious recreational boaters</span>
+            </span>
+          </cfif>
         </a>
 
         <button
@@ -469,7 +480,7 @@ topNavShowAppSubnav = topNavIsLoggedIn
 
         <div class="fpw-nav-menu" id="fpwPrimaryNav" data-fpw-nav-menu>
           <div class="fpw-mobile-drawer-head">
-            <a class="fpw-mobile-brand" href="<cfif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm<cfelse>#topNavBasePath#/##top</cfif>" aria-label="FloatPlanWizard home">
+            <a class="fpw-mobile-brand" href="<cfif topNavApprovedHome>#topNavBasePath#/<cfelseif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm<cfelse>#topNavBasePath#/##top</cfif>" aria-label="FloatPlanWizard home">
               <span class="fpw-brand__mark" aria-hidden="true">
                 #renderFpwNavIcon("brand-wheel", "fpw-helm-icon")#
               </span>
@@ -562,7 +573,7 @@ topNavShowAppSubnav = topNavIsLoggedIn
               </a>
               <a class="fpw-nav-link fpw-login-link" href="#topNavBasePath#/app/login.cfm" data-fpw-auth-intent="dashboard" data-fpw-auth-source-page="top_nav" data-fpw-auth-section="top_nav" data-fpw-auth-cta-type="account" data-fpw-auth-label="Account">
                 #renderFpwApprovedNavIcon("user", "fpw-nav-icon")#
-                <span>Login</span>
+                <span><cfif topNavApprovedHome>Log In<cfelse>Login</cfif></span>
               </a>
             </cfif>
           </div>
@@ -862,7 +873,11 @@ topNavShowAppSubnav = topNavIsLoggedIn
         if (!pricing || !signup) return;
         // Move the existing nodes so keyboard and reading order match each visual layout.
         if (isMobileNav()) pricing.parentElement.insertBefore(signup, pricing);
-        else signup.parentElement.insertBefore(pricing, signup);
+        else if (shell.querySelector(".fpw-home-wordmark")) {
+          var login = shell.querySelector(".fpw-login-link");
+          signup.parentElement.insertBefore(login, signup);
+          signup.parentElement.insertBefore(pricing, login);
+        } else signup.parentElement.insertBefore(pricing, signup);
       }
       function handleBreakpoint() { setMenuOpen(false); syncActionOrder(); scheduleMeasurements(); }
       if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", handleBreakpoint);
