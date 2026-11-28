@@ -16,7 +16,7 @@
 <meta property="og:url" content="#encodeForHTMLAttribute(bhCanonical)#">
 <link rel="icon" type="image/svg+xml" href="#bhBase#/assets/images/landing/fpw-logo.svg">
 <link rel="stylesheet" href="#bhBase#/assets/css/layout.css?v=20260620-page-width">
-<link rel="stylesheet" href="#bhBase#/assets/css/top-nav.css?v=20261028-approved-navigation">
+<link rel="stylesheet" href="#bhBase#/assets/css/top-nav.css?v=20261128-navigation">
 <link rel="stylesheet" href="#bhBase#/assets/css/bahamas-guide.css?v=20261109-guide-focus">
 <link rel="stylesheet" href="#bhBase#/assets/css/shore-contact-overdue-guide.css?v=20260806-cta-color" media="screen">
 <link rel="stylesheet" href="#bhBase#/assets/css/cruising-guides.css?v=20261114-three-guide-library" media="screen">

@@ -114,7 +114,7 @@ fpwChesapeakePlannerDestination = fpwChesapeakeBasePath & (fpwChesapeakeUserId G
   <script type="application/ld+json">#fpwChesapeakeJsonLdText#</script>
   <link rel="icon" type="image/svg+xml" href="#fpwChesapeakeBasePath#/assets/images/landing/fpw-logo.svg">
   <link rel="stylesheet" href="#fpwChesapeakeBasePath#/assets/css/layout.css?v=20260620-page-width">
-  <link rel="stylesheet" href="#fpwChesapeakeBasePath#/assets/css/top-nav.css?v=20261028-approved-navigation">
+  <link rel="stylesheet" href="#fpwChesapeakeBasePath#/assets/css/top-nav.css?v=20261128-navigation">
   <link rel="stylesheet" href="#fpwChesapeakeBasePath#/assets/css/shore-contact-overdue-guide.css?v=20260806-cta-color">
   <link rel="stylesheet" href="#fpwChesapeakeBasePath#/assets/css/cruising-guides.css?v=20261028-approved-navigation">
   </cfoutput>

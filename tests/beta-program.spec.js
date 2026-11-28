@@ -23,6 +23,35 @@ async function report(page) {
   return result;
 }
 
+async function checkBetaMemberNavigation(page, mobile = false) {
+  const header = page.locator('header[data-fpw-nav]');
+  const drawer = header.locator('[data-fpw-mobile-toggle]');
+  if (mobile) {
+    await expect(drawer).toBeVisible();
+    await drawer.click();
+  } else {
+    await expect(drawer).toBeHidden();
+  }
+  await expect(header.locator('.fpw-app-subnav')).toHaveCount(0);
+
+  await header.locator('#fpwPlanToggle').click();
+  const plan = header.locator('#fpwPlanMenu');
+  await expect(plan).toBeVisible();
+  const links = plan.getByRole('link');
+  await expect(links).toHaveCount(6);
+  const destinations = await links.evaluateAll(nodes => nodes.map(node => node.href));
+
+  const accountToggle = header.locator('[aria-controls="fpwAccountMenu"]');
+  await accountToggle.click();
+  const account = header.locator('#fpwAccountMenu');
+  await expect(account).toBeVisible();
+  await expect(account.getByRole('link', { name: /My Account/ })).toHaveAttribute('href', '/fpw/app/account.cfm');
+  await expect(account.locator('a[data-fpw-member-logout]')).toHaveAttribute('href', '/fpw/index.cfm');
+  await accountToggle.click();
+  if (mobile) await header.locator('[data-fpw-mobile-close]').click();
+  return destinations;
+}
+
 test.describe('Founding Beta protected minimal UI', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(60000);
@@ -65,6 +94,7 @@ test.describe('Founding Beta protected minimal UI', () => {
     await fixture(page, 'member');
     await page.goto(memberUrl);
     await expect(page.getByRole('checkbox', { name: /I agree to participate/ })).not.toBeChecked();
+    const invitedPlan = await checkBetaMemberNavigation(page);
     const csrf = await page.locator('input[name="csrfToken"]').inputValue();
     const noAgreement = await page.request.post(memberUrl, { form: { action: 'accept', csrfToken: csrf } });
     expect(noAgreement.status()).toBe(200);
@@ -78,6 +108,7 @@ test.describe('Founding Beta protected minimal UI', () => {
     const first = (await fixture(page, 'state')).state;
     expect(first).toMatchObject({ participationstatus: 'ENROLLED', accesscount: 0 });
     expect(first.enrolledutc).toMatch(/^\d{4}-\d\d-\d\d /);
+    expect(await checkBetaMemberNavigation(page)).toEqual(invitedPlan);
     const repeat = await page.request.post(memberUrl, { form: { action: 'accept', acceptance: 'yes', csrfToken: await page.locator('input[name="csrfToken"]').inputValue() } });
     expect(repeat.status()).toBe(200);
     expect((await fixture(page, 'state')).state).toEqual(first);
@@ -93,6 +124,7 @@ test.describe('Founding Beta protected minimal UI', () => {
     await fixture(page, 'member');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(memberUrl);
+    expect(await checkBetaMemberNavigation(page, true)).toEqual(invitedPlan);
     await page.getByRole('button', { name: 'Withdraw from beta' }).click();
     await expect(page.getByText('You have withdrawn. Your membership access is unchanged.')).toBeVisible();
     expect((await fixture(page, 'state')).state).toMatchObject({ participationstatus: 'WITHDRAWN', accesscount: 0, enrolledutc: first.enrolledutc });

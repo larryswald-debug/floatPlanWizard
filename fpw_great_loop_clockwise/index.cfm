@@ -115,7 +115,7 @@ if (loopAvailable) {
   <cfif loopAvailable><script type="application/ld+json">#loopJsonLdText#</script></cfif>
   </cfoutput>
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/layout.css?v=20260620-page-width">
-  <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/top-nav.css?v=20261028-approved-navigation">
+  <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/top-nav.css?v=20261128-navigation">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-action-cta.css">
   <link rel="stylesheet" href="assets/css/fpw_great_loop.css?v=20261104-leg-waypoints" />
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/cruise-timeline.css?v=20261029-shared-timeline">

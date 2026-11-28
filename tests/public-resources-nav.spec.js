@@ -3,8 +3,8 @@ const { test, expect } = require("@playwright/test");
 const baseUrl = process.env.FPW_BASE_URL || "http://127.0.0.1:8500/fpw";
 const basePath = new URL(baseUrl).pathname.replace(/\/$/, "");
 const guideUrl = baseUrl + "/shore-contact-overdue-boater/";
-const categories = ["plan", "explore", "learn", "tools", "help"];
-const primaryLabels = ["Plan a Trip", "Explore", "Learn", "Tools", "Help"];
+const categories = ["explore", "learn", "tools", "help"];
+const primaryLabels = ["Explore", "Learn", "Tools", "Help"];
 const toggleFor = (page, category) => page.locator(".fpw-dropdown--" + category + " > [data-fpw-dropdown-toggle]");
 const panelFor = (page, category) => page.locator("#fpw" + category[0].toUpperCase() + category.slice(1) + "Menu");
 const href = (route) => basePath + route;
@@ -59,6 +59,24 @@ async function expectHeaderFits(page) {
     }
   }
 }
+
+test("anonymous header HTML omits the Plan group and all six destinations", async ({ request }) => {
+  const routes = ["/", "/app/pricing.cfm", "/boating-guides/bahamas/", "/great-loop/locks/aberdeen-lock-and-dam/",
+    "/boat-fuel-calculator/", "/boat-loan-calculator/"];
+  for (const route of routes) {
+    const response = await request.get(baseUrl + route);
+    expect(response.status(), route).toBe(200);
+    const header = (await response.text()).match(/<header\b[^>]*\bdata-fpw-nav(?=[\s>])[^>]*>[\s\S]*?<\/header>/i);
+    expect(header, route + " must render the shared header").not.toBeNull();
+    expect(header[0]).not.toMatch(/fpwPlanToggle|fpwPlanMenu|fpw-dropdown--plan\b/);
+    for (const path of ["/app/dashboard.cfm?recoveryAction=planner", "/app/dashboard.cfm?recoveryAction=routes",
+      "/app/dashboard.cfm#vesselsPanel", "/app/dashboard.cfm?recoveryAction=plans", "/app/active-cruise.cfm", "/help/#follow"]) {
+      expect(header[0], route).not.toContain('href="' + href(path) + '"');
+    }
+    // The guest version previously linked My Vessels to the bare Dashboard URL.
+    expect(header[0]).not.toContain(">My Vessels<");
+  }
+});
 
 test("approved shared navigation fits all required desktop, tablet, and mobile widths", async ({ page }) => {
   test.setTimeout(90_000);
@@ -284,9 +302,7 @@ test("footer links, corrected icons, and menu IDs remain valid", async ({ page }
     ["Shore Contact / Overdue Boater Guide", "/shore-contact-overdue-boater/"]
   ]) await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", href(destination));
   await expect(page.getByRole("link", { name: "Read the Shore Contact Guide", exact: true })).toHaveAttribute("href", href("/shore-contact-overdue-boater/"));
-  const active = panelFor(page, "plan").locator('a[href="' + href("/app/active-cruise.cfm") + '"] svg');
   const mileage = panelFor(page, "tools").locator('a[href="' + href("/great-loop/trip-planning/#mileage-override") + '"] svg');
-  await expect(active).toHaveAttribute("data-fpw-approved-icon", /(?:icon-)?boat-vessel(?:\.svg)?$/);
   await expect(mileage).toHaveAttribute("data-fpw-approved-icon", /(?:icon-)?mileage-override(?:\.svg)?$/);
   const ids = await page.locator(".fpw-site-header [id]").evaluateAll(nodes => nodes.map(node => node.id));
   expect(new Set(ids).size).toBe(ids.length);

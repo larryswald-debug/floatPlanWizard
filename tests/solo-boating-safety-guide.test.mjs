@@ -206,8 +206,9 @@ test("guide styling is scoped, responsive, printable, and has visible focus", ()
 
 test("navigation, clean routes, and sitemap publish the canonical guide", () => {
   assert.match(topNav, /"pattern" = "\/solo-boating-safety-guide", "active" = "resources-solo-boating-guide"/);
-  assert.equal(countMatches(topNav, /data-fpw-nav-track="public_nav_solo_boating_safety_guide_click"/g), 1);
-  assert.match(topNav, /href="#topNavBasePath#\/solo-boating-safety-guide\/"/);
+  assert.equal(countMatches(topNav, /event="public_nav_solo_boating_safety_guide_click"/g), 1);
+  assert.match(topNav, /topNavMenu\.shared\.soloGuide\s*=\s*\{href=topNavBasePath & "\/solo-boating-safety-guide\/"\}/);
+  assert.match(topNav, /id="soloSafety", label="Solo Boating Safety", href=topNavMenu\.shared\.soloGuide\.href,/);
 
   assert.match(webConfig, /\^solo-boating-safety-guide\\\.cfm\$/);
   assert.match(webConfig, /\^solo-boating-safety-guide\$/);

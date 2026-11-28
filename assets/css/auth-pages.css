@@ -2134,11 +2134,6 @@
 }
 
 /* Contact retains its form shell beneath the shared site navigation. */
-.fpw-contact-page .fpw-site-header .fpw-login-link { margin: 0; color: var(--fpw-nav-white); }
-.fpw-contact-page .fpw-site-header .fpw-login-link:hover,
-.fpw-contact-page .fpw-site-header .fpw-login-link:focus-visible { color: var(--fpw-nav-teal); }
-.fpw-contact-page .fpw-site-header .fpw-login-link::before,
-.fpw-contact-page .fpw-site-header .fpw-login-link::after { display: none; }
 .fpw-contact-page .fpw-contact-shell { min-height: calc(100vh - 134px); }
 .fpw-contact-page .fpw-contact-form-panel { min-width: 0; }
 .fpw-contact-page #contactForm { scroll-margin-top: 180px; }

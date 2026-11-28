@@ -10,10 +10,6 @@ if (!structKeyExists(request, "fpwBase")) {
   }
 }
 fuelCalcShowMemberNav = structKeyExists(session, "user") && isStruct(session.user);
-fuelCalcCreditModelEnabled = (
-  structKeyExists(application, "premiumSendCreditModelEnabled")
-  && listFindNoCase("1,true,yes,on", lCase(trim(toString(application.premiumSendCreditModelEnabled)))) GT 0
-);
 </cfscript>
 
 <!doctype html>
@@ -42,135 +38,6 @@ fuelCalcCreditModelEnabled = (
     .shell {
       width: min(var(--fpw-wide-max, 1320px), calc(100% - (var(--fpw-page-gutter, 32px) * 2)));
       margin: 0 auto;
-    }
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 30;
-      backdrop-filter: blur(18px);
-      background: rgba(6, 17, 26, 0.68);
-      border-bottom: 1px solid rgba(130, 186, 226, 0.12);
-    }
-    .promo-strip {
-      border-bottom: 1px solid rgba(130, 186, 226, 0.1);
-      background:
-        linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.015));
-      box-shadow: inset 0 -1px 0 rgba(255,255,255,0.02);
-    }
-    .promo-strip-inner {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8px 0 7px;
-      text-align: center;
-    }
-    .promo-strip-copy {
-      margin: 0;
-      color: rgba(234, 245, 255, 0.84);
-      font-size: clamp(0.76rem, 1.4vw, 0.84rem);
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      line-height: 1.25;
-      white-space: nowrap;
-    }
-    .promo-strip-copy strong {
-      color: #f4fbff;
-      font-weight: 700;
-    }
-    .topbar-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      padding: 14px 0;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      min-width: 0;
-    }
-    .brand-mark {
-      width: 42px;
-      height: 42px;
-      border-radius: 14px;
-      background:
-        linear-gradient(145deg, rgba(71,199,255,0.24), rgba(24,242,210,0.16));
-      border: 1px solid rgba(130, 186, 226, 0.24);
-      display: grid;
-      place-items: center;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 8px 28px rgba(0,0,0,0.28);
-      position: relative;
-      overflow: hidden;
-    }
-    .brand-mark::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(circle at 30% 30%, rgba(255,255,255,0.08), transparent 0 38%),
-        linear-gradient(180deg, transparent, rgba(255,255,255,0.02));
-      pointer-events: none;
-    }
-    .brand-mark i {
-      position: relative;
-      z-index: 1;
-      font-size: 1.2rem;
-      color: #bceaff;
-      filter: drop-shadow(0 0 12px rgba(71,199,255,0.45));
-    }
-    .brand-copy { min-width: 0; }
-    .brand-name {
-      font-size: 1rem;
-      font-weight: 800;
-      letter-spacing: 0.02em;
-    }
-    .brand-tag {
-      color: var(--muted);
-      font-size: 0.82rem;
-      margin-top: 2px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .nav {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-    }
-    .nav a {
-      color: var(--muted);
-      padding: 10px 14px;
-      border-radius: 999px;
-      font-size: 0.94rem;
-      transition: 0.2s ease;
-    }
-    .nav a:hover { color: var(--text); background: rgba(130,186,226,0.08); }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      border: 0;
-      border-radius: 999px;
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 0.98rem;
-      padding: 7px 11px;
-      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-      white-space: nowrap;
-    }
-    .btn:hover { transform: translateY(-1px); }
-    .btn-secondary {
-      color: var(--text);
-      background: rgba(130,186,226,0.08);
-      border: 1px solid rgba(130,186,226,0.16);
-    }
-    .btn i {
-      font-size: 1rem;
-      line-height: 1;
     }
     .panel {
       background: var(--panel);
@@ -326,10 +193,13 @@ fuelCalcCreditModelEnabled = (
       color: rgba(182, 204, 237, 0.86);
       line-height: 1.5;
     }
+    .fuelcalc-main .fuelcalc-table-scroll {
+      margin-top: 16px;
+      overflow-x: auto;
+    }
     .fuelcalc-main table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 16px;
       font-size: 14px;
     }
     .fuelcalc-main th,
@@ -366,57 +236,14 @@ fuelCalcCreditModelEnabled = (
     }
     @media (max-width: 780px) {
       .shell { width: min(var(--fpw-wide-max, 1320px), calc(100% - (var(--fpw-page-gutter, 32px) * 2))); }
-      .topbar-inner { align-items: flex-start; flex-direction: column; }
-      .nav { width: 100%; justify-content: flex-start; }
-    }
-    @media (max-width: 560px) {
-      .promo-strip-copy { white-space: normal; }
     }
   </style>
+  <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/top-nav.css?v=20261128-navigation">
   <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
 <body class="fpw-public-light fuelcalc-page">
-  <cfif fuelCalcShowMemberNav>
-    <cfset request.fpwTopNavActive = "fuel">
-    <cfinclude template="../includes/top_nav.cfm">
-  <cfelse>
-  <header class="topbar">
-    <div class="promo-strip">
-      <div class="shell promo-strip-inner">
-        <p class="promo-strip-copy"><cfif fuelCalcCreditModelEnabled>Free membership &mdash; <strong>first complete Premium trip included</strong> for new members<cfelse>Join prelaunch &mdash; get <strong>2 months of Premium free</strong></cfif></p>
-      </div>
-    </div>
-    <div class="shell topbar-inner">
-      <cfif fuelCalcCreditModelEnabled>
-        <a href="<cfoutput>#request.fpwBase#</cfoutput>/#top" class="brand" aria-label="FloatPlanWizard home">
-      <cfelse>
-        <a href="/preLaunch.cfm#top" class="brand" aria-label="FloatPlanWizard home">
-      </cfif>
-        <div class="brand-mark"><i class="bi bi-compass-fill" aria-hidden="true"></i></div>
-        <div class="brand-copy">
-          <div class="brand-name">FloatPlanWizard</div>
-          <div class="brand-tag">Built for serious recreational boaters</div>
-        </div>
-      </a>
-      <nav class="nav" aria-label="Primary">
-        <cfif fuelCalcCreditModelEnabled>
-          <a href="<cfoutput>#request.fpwBase#</cfoutput>/how-it-works/">How It Works</a>
-          <a href="<cfoutput>#request.fpwBase#</cfoutput>/#fpwFeatures">Features</a>
-          <a href="<cfoutput>#request.fpwBase#</cfoutput>/app/pricing.cfm">Pricing</a>
-          <a href="<cfoutput>#request.fpwBase#</cfoutput>/boat-fuel-calculator/" class="btn btn-secondary">Fuel Calculator</a>
-          <a href="<cfoutput>#request.fpwBase#</cfoutput>/app/join.cfm" class="btn btn-secondary">Start Free</a>
-        <cfelse>
-          <a href="/preLaunch.cfm#features">Features</a>
-          <a href="/preLaunch.cfm#great-loop">Great Loop</a>
-          <a href="/preLaunch.cfm#followers">Share the Trip</a>
-          <a href="/preLaunch.cfm#story">Why FPW</a>
-          <a href="<cfoutput>#request.fpwBase#</cfoutput>/boat-fuel-calculator/" class="btn btn-secondary">Fuel Calculator</a>
-          <a href="/preLaunch.cfm#notify" class="btn btn-secondary"><i class="bi bi-bell"></i>Get Notified</a>
-        </cfif>
-      </nav>
-    </div>
-  </header>
-  </cfif>
+  <cfset request.fpwTopNavActive = "fuel">
+  <cfinclude template="../includes/top_nav.cfm">
   <main class="fuelcalc-main">
     <div class="wrap shell">
       <h1>Fuel Calculator</h1>
@@ -534,16 +361,18 @@ fuelCalcCreditModelEnabled = (
         </div>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Metric</th>
-            <th>Value</th>
-            <th>How computed</th>
-          </tr>
-        </thead>
-        <tbody id="calcBreakdownBody"></tbody>
-      </table>
+      <div class="fuelcalc-table-scroll" role="region" aria-label="Fuel calculation breakdown" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Value</th>
+              <th>How computed</th>
+            </tr>
+          </thead>
+          <tbody id="calcBreakdownBody"></tbody>
+        </table>
+      </div>
 
       <pre id="calcJsonOut">{}</pre>
     </div>

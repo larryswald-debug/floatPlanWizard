@@ -99,7 +99,7 @@ fpwGuidesJsonLdText = replace(serializeJSON(fpwGuidesJsonLd), "</", "<\/", "all"
   <script type="application/ld+json">#fpwGuidesJsonLdText#</script>
   <link rel="icon" type="image/svg+xml" href="#fpwGuidesBasePath#/assets/images/landing/fpw-logo.svg">
   <link rel="stylesheet" href="#fpwGuidesBasePath#/assets/css/layout.css?v=20260620-page-width">
-  <link rel="stylesheet" href="#fpwGuidesBasePath#/assets/css/top-nav.css?v=20261028-approved-navigation">
+  <link rel="stylesheet" href="#fpwGuidesBasePath#/assets/css/top-nav.css?v=20261128-navigation">
   <link rel="stylesheet" href="#fpwGuidesBasePath#/assets/css/cruising-guides.css?v=20261114-three-guide-library">
   </cfoutput>
   <cfinclude template="../includes/analytics_ga4.cfm">

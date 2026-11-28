@@ -67,7 +67,6 @@ body.fpw-public-light :is(main, .sample-shell) :is(table, caption) { border-colo
 body.fpw-public-light :is(main, .sample-shell) :is(th, td) { border-color: var(--public-line); }
 body.fpw-public-light main thead th { background: #e8eeee; color: var(--public-navy); }
 body.fpw-public-light main :is(code, pre) { color: #173847; }
-body.fpw-public-light .fpw-site-header.fpw-nav-v2 .fpw-nav-shell { background-color: var(--public-navy); }
 
 /* Public sign-in prompts opened from a guide retain their existing actions. */
 body.fpw-public-light .fpw-auth-modal { background: white; color: var(--public-ink); border-color: var(--public-line); }

@@ -90,6 +90,30 @@ async function expectDocumentContained(page) {
   return metrics;
 }
 
+async function expectMemberPlanMenu(page) {
+  const group = page.locator(".fpw-primary-nav > .fpw-dropdown--plan");
+  const toggle = group.locator("#fpwPlanToggle");
+  const panel = group.locator("#fpwPlanMenu");
+  await expect(group).toHaveCount(1);
+  await expect(toggle).toHaveCount(1);
+  await expect(panel).toHaveCount(1);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
+  const links = panel.locator("a");
+  await expect(links.locator("strong")).toHaveText([
+    "Route & Trip Generator", "My Routes", "My Vessels", "Float Plan Workspace", "Active Cruise", "How to Follow a Trip"
+  ]);
+  expect(await links.evaluateAll(nodes => nodes.map(node => node.href))).toEqual([
+    "/app/dashboard.cfm?recoveryAction=planner", "/app/dashboard.cfm?recoveryAction=routes",
+    "/app/dashboard.cfm#vesselsPanel", "/app/dashboard.cfm?recoveryAction=plans", "/app/active-cruise.cfm", "/help/#follow"
+  ].map(path => baseUrl + path));
+  const active = panel.locator('a[href$="/app/active-cruise.cfm"] svg');
+  await expect(active).toHaveAttribute("data-fpw-approved-icon", /(?:icon-)?boat-vessel(?:\.svg)?$/);
+  await toggle.click();
+  await expect(panel).toBeHidden();
+}
+
 async function expectClosedMenu(page) {
   const toggle = page.locator("[data-fpw-mobile-toggle]");
   const nav = page.locator("#fpwPrimaryNav");
@@ -158,6 +182,7 @@ test("shared mobile navigation remains contained, usable, and accessible", async
 
   await toggle.click();
   await expectOpenMenu(page);
+  await expectMemberPlanMenu(page);
   await closeButton.click();
   await expectClosedMenu(page);
 
@@ -237,6 +262,7 @@ test("shared mobile navigation remains contained, usable, and accessible", async
     }
     await expectDocumentContained(page);
   }
+  await expectMemberPlanMenu(page);
   const desktopMetrics = await expectDocumentContained(page);
   expect(desktopMetrics.nav.position).not.toBe("fixed");
   expect(runtimeFailures).toEqual([]);

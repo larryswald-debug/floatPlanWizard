@@ -441,7 +441,7 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
   <cfif NOT request.fpwApprovedHomepage>
     <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-conversion-landing.css?v=20261117-homepage-bahamas-card">
   </cfif>
-  <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/top-nav.css?v=20261028-approved-navigation">
+  <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/top-nav.css?v=20261128-navigation">
   <cfif request.fpwApprovedHomepage>
     <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-homepage.css?v=20261126-boating-adventure">
   </cfif>

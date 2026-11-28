@@ -15,7 +15,6 @@ topNavLastName = "";
 topNavEmail = "";
 topNavHowHref = "";
 topNavRequestPath = "";
-topNavResourcesActive = false;
 topNavBoatingSafetyActive = false;
 topNavSoloBoatingGuideActive = false;
 topNavCommonBoatingEmergenciesActive = false;
@@ -89,10 +88,6 @@ if (!len(topNavActive) OR topNavActive EQ "resources") {
 
 topNavUserManualActive = reFindNoCase("/app/user-manual\.cfm$", topNavRequestPath) GT 0;
 
-topNavResourcesActive = listFindNoCase(
-  "resources,resources-boat-loan-calculator,resources-solo-boating-guide,resources-common-boating-emergencies,resources-shore-contact-guide,resources-why-float-plan,resources-chesapeake-guide,resources-faq,fuel,weather",
-  topNavActive
-) GT 0;
 topNavSoloBoatingGuideActive = topNavActive EQ "resources-solo-boating-guide";
 topNavCommonBoatingEmergenciesActive = topNavActive EQ "resources-common-boating-emergencies";
 topNavShoreContactGuideActive = topNavActive EQ "resources-shore-contact-guide";
@@ -403,6 +398,33 @@ function renderFpwApprovedNavIcon(required string name, string className = "") {
   return '<svg class="fpw-approved-icon ' & encodeForHTMLAttribute(arguments.className) & '" data-fpw-approved-icon="' & encodeForHTMLAttribute(arguments.name) & '" viewBox="' & viewBox & '" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' & paths & '</svg>';
 }
 
+function renderFpwActionIcon(required string name, required string cssClass) output=false {
+  var shapes = "";
+  switch (arguments.name) {
+    case "workspace-dashboard":
+      shapes = '<rect x="4" y="4" width="6" height="6"></rect><rect x="14" y="4" width="6" height="6"></rect><rect x="4" y="14" width="6" height="6"></rect><rect x="14" y="14" width="6" height="6"></rect>';
+      break;
+    case "workspace-cruise":
+      shapes = '<path d="M4 19h16"></path><path d="M7 16h8l3-4H9z"></path><path d="M9 12V5l6 7"></path>';
+      break;
+    case "workspace-monitor":
+      shapes = '<path d="M4 17h16"></path><path d="M7 14l4-4 3 3 4-6"></path><path d="M6 21h12"></path>';
+      break;
+    case "workspace-weather":
+      shapes = '<path d="M8 18h9a4 4 0 0 0 .5-8 6 6 0 0 0-11-1.7A5 5 0 0 0 8 18z"></path><path d="M8 7V4"></path>';
+      break;
+    case "workspace-fuel":
+      shapes = '<path d="M5 20V4h9v16"></path><path d="M8 8h3"></path><path d="M14 9h2.5L19 12v6a2 2 0 0 0 4 0v-4"></path>';
+      break;
+    case "logout":
+      shapes = '<path d="M10 17 15 12 10 7"></path><path d="M15 12H3"></path><path d="M21 4v16"></path>';
+      break;
+    default:
+      return renderFpwNavIcon(arguments.name, arguments.cssClass);
+  }
+  return '<svg class="' & encodeForHTMLAttribute(arguments.cssClass) & '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' & shapes & '</svg>';
+}
+
 topNavPlanActive = listFindNoCase("dashboard,active-cruise", topNavActive) GT 0;
 topNavExploreActive = topNavChesapeakeGuideActive OR findNoCase("/boating-guides/bahamas", topNavRequestPath) GT 0 OR listFindNoCase("explore-guides,explore-legs", topNavActive) GT 0 OR findNoCase("/great-loop/", topNavRequestPath) GT 0 OR findNoCase("/great-loop-", topNavRequestPath) GT 0;
 topNavLearnActive = topNavBoatingSafetyActive OR topNavWhyFloatPlanActive OR findNoCase("/how-it-works", topNavRequestPath) GT 0;
@@ -424,12 +446,214 @@ topNavHelpSections = {
 
 topNavShowAppSubnav = topNavIsLoggedIn
   AND listFindNoCase("dashboard,active-cruise,monitoring,weather,fuel", topNavActive) GT 0;
+
+// Global navigation definitions are evaluated for this request only.
+// Array order is display order. Reuse a shared destination when two menus lead to the same place.
+topNavMenu = {};
+topNavMenu.shared = {
+  dashboard = {id="dashboard", label="Dashboard", href=topNavBasePath & "/app/dashboard.cfm",
+    icon="workspace-dashboard", active=topNavActive EQ "dashboard"},
+  activeCruise = {id="active-cruise", label="Active Cruise", href=topNavBasePath & "/app/active-cruise.cfm",
+    icon="workspace-cruise", active=topNavActive EQ "active-cruise"},
+  weather = {id="weather", label="Weather", href=topNavBasePath & "/app/weather.cfm",
+    icon="workspace-weather", active=topNavWeatherActive},
+  fuel = {id="fuel", label="Fuel Calculator", href=topNavBasePath & "/boat-fuel-calculator/",
+    icon="workspace-fuel", active=topNavFuelActive},
+  manual = {id="manual", label="User Manual", href=topNavBasePath & "/app/user-manual.cfm",
+    active=topNavUserManualActive},
+  join = {id="join", label="Start Free", href=topNavBasePath & "/app/join.cfm"},
+  logout = {id="logout", label="Logout", href=topNavBasePath & "/index.cfm",
+    icon="logout", description="Sign out securely", logout=true}
+};
+topNavMenu.brand = {
+  label="FloatPlanWizard", ariaLabel="FloatPlanWizard home",
+  href=topNavApprovedHome ? topNavBasePath & "/" : (topNavIsLoggedIn ? topNavMenu.shared.dashboard.href : topNavBasePath & "/##top")
+};
+topNavMenu.launch = {label="Learn More", href=topNavMenu.shared.join.href, visible=NOT topNavIsLoggedIn};
+
+// Arrays preserve display order. Sections and items share the same request-local
+// visibility convention as groups: an omitted visible flag means always shown.
+topNavMenu.shared.helpCenter = {label="Help Center", href=topNavBasePath & "/help/"};
+topNavMenu.shared.contact = {href=topNavBasePath & "/app/contact.cfm"};
+topNavMenu.shared.soloGuide = {href=topNavBasePath & "/solo-boating-safety-guide/"};
+topNavMenu.shared.loopGuide = {href=topNavBasePath & "/great-loop/trip-planning/"};
+
+topNavMenu.primary = [
+  {
+    id="Plan", label="Plan a Trip", icon="plan", layout="rows", visible=topNavIsLoggedIn, active=topNavPlanActive,
+    headingIcon="route-planning", description="Everything you need to prepare and share a boating trip.",
+    sections=[{items=[
+      {id="planner", label="Route & Trip Generator", href=topNavMenu.shared.dashboard.href & "?recoveryAction=planner",
+       icon="route-planning", tone="yellow", description="Build and customize your route."},
+      {id="routes", label="My Routes", href=topNavMenu.shared.dashboard.href & "?recoveryAction=routes",
+       icon="route-planning", tone="yellow", description="View and manage saved routes."},
+      {id="vessels", label="My Vessels", href=topNavMenu.shared.dashboard.href & "##vesselsPanel",
+       icon="ship", tone="yellow", description="Manage vessel specs."},
+      {id="floatPlans", label="Float Plan Workspace", href=topNavMenu.shared.dashboard.href & "?recoveryAction=plans",
+       icon="float-plan", tone="orange", separator=true, description="View and continue your float plans."},
+      {id="activeCruise", label=topNavMenu.shared.activeCruise.label, href=topNavMenu.shared.activeCruise.href,
+       active=topNavMenu.shared.activeCruise.active, icon="boat-vessel", description="Monitor your trip in real time."},
+      {id="follow", label="How to Follow a Trip", href=topNavMenu.shared.helpCenter.href & "##follow",
+       icon="pin", description="Learn how to view a shared trip."}
+    ]}]
+  },
+  {
+    id="Explore", label="Explore", icon="explore", layout="explore", active=topNavExploreActive,
+    sections=[
+      {id="fpwCruisingGuidesTitle", label="Cruising Guides", className="fpw-explore-guides", icon="explore", items=[
+        {id="chesapeake", kind="guideCard", labelLines=["Chesapeake Bay", "Cruising Guide"],
+         href=topNavBasePath & "/boating-guides/chesapeake-bay/", active=topNavChesapeakeGuideActive,
+         image={src=topNavBasePath & "/assets/images/navigation/explore/chesapeake-menu.jpg", width=549, height=438,
+                alt="Chesapeake Bay lighthouse at sunset"},
+         description="Routes, destinations, travel times and more."},
+        {id="greatLoopGuide", kind="guideCard", labelLines=["Great Loop", "Planning Guide"],
+         href=topNavMenu.shared.loopGuide.href, active=(findNoCase("/great-loop/trip-planning", topNavRequestPath) GT 0),
+         image={src=topNavBasePath & "/assets/images/navigation/explore/great-loop-menu.jpg", width=549, height=396,
+                alt="Cruising boat on a tree-lined waterway"},
+         description="Plan your entire loop with FPW."},
+        {id="allGuides", label="All Cruising Guides", href=topNavBasePath & "/boating-guides/",
+         active=(topNavActive EQ "explore-guides"), icon="document", separator=true}
+      ]},
+      {id="fpwLoopLibrariesTitle", label="Great Loop Libraries", className="fpw-explore-libraries", icon="pin", items=[
+        {id="ports", label="Ports", href=topNavBasePath & "/great-loop/ports/", icon="ship",
+         active=(findNoCase("/great-loop/ports/", topNavRequestPath) GT 0)},
+        {id="anchorages", label="Anchorages", href=topNavBasePath & "/great-loop/anchorages/", icon="anchor",
+         active=(findNoCase("/great-loop/anchorages/", topNavRequestPath) GT 0)},
+        {id="bridges", label="Bridges", href=topNavBasePath & "/great-loop/bridges/", icon="bridge",
+         active=(findNoCase("/great-loop/bridges/", topNavRequestPath) GT 0)},
+        {id="locks", label="Locks", href=topNavBasePath & "/great-loop/locks/", icon="lock",
+         active=(findNoCase("/great-loop/locks/", topNavRequestPath) GT 0)},
+        {id="legs", label="Great Loop Waterway Legs", href=topNavBasePath & "/fpw_great_loop_clockwise/", icon="waves",
+         active=(topNavActive EQ "explore-legs")}
+      ]},
+      {id="fpwFeaturedDestinationTitle", label="Featured Destination", className="fpw-explore-feature", icon="featured-star", items=[
+        {id="bahamas", kind="feature", title="Bahamas Guide", label="View Bahamas Guide",
+         href=topNavBasePath & "/boating-guides/bahamas/", active=(findNoCase("/boating-guides/bahamas", topNavRequestPath) GT 0),
+         image={src=topNavBasePath & "/assets/images/navigation/explore/bahamas-featured.jpg", width=710, height=376,
+                alt="Turquoise Bahamas islands and sailboat viewed from above"},
+         description="Routes, island destinations, customs, and trip planning for a successful Bahamas cruise."}
+      ]}
+    ]
+  },
+  {
+    id="Learn", label="Learn", icon="learn", layout="columns", active=topNavLearnActive,
+    sections=[
+      {id="fpwBoatingSafetyTitle", label="Boating Safety", href=topNavMenu.shared.soloGuide.href,
+       tracking={event="public_nav_boating_safety_click", label="Boating Safety", destination="solo_boating_safety_guide"},
+       items=[
+        {id="soloSafety", label="Solo Boating Safety", href=topNavMenu.shared.soloGuide.href, icon="ship",
+         active=topNavSoloBoatingGuideActive, description="Prepare for a safer solo trip.",
+         tracking={event="public_nav_solo_boating_safety_guide_click", label="Solo Boating Safety Guide", destination="solo_boating_safety_guide"}},
+        {id="shoreContact", label="Shore Contact Guide", href=topNavBasePath & "/shore-contact-overdue-boater/", icon="document",
+         active=topNavShoreContactGuideActive, description="What to do when a boater misses a check-in or expected return.",
+         tracking={event="public_nav_shore_contact_guide_click", label="Shore Contact Guide", destination="shore_contact_overdue_boater"}},
+        {id="emergencies", label="Boating Emergencies", href=topNavBasePath & "/common-boating-emergencies/", icon="help",
+         active=topNavCommonBoatingEmergenciesActive, description="Prepare for common situations afloat.",
+         tracking={event="public_nav_common_boating_emergencies_click", label="Common Boating Emergencies", destination="common_boating_emergencies"}}
+      ]},
+      {id="fpwUsingFpwTitle", label="Using FPW", items=[
+        {id="why", label="Why Use a Float Plan", href=topNavBasePath & "/why-use-a-float-plan/", icon="document",
+         active=topNavWhyFloatPlanActive, description="Understand the purpose of a float plan."},
+        {id="how", label="How FPW Works", href=topNavHowHref, icon="plan", description="Plan, share, and manage your trip."},
+        {id="features", label="Features", href=topNavBasePath & "/##fpwProductPreview", icon="tools",
+         description="Explore FloatPlanWizard."}
+      ]}
+    ]
+  },
+  {
+    id="Tools", label="Tools", icon="tools", layout="rows", active=topNavToolsActive,
+    headingIcon="tools", description="Calculators and information to help make planning decisions.",
+    sections=[{items=[
+      {id="fuel", label=topNavMenu.shared.fuel.label, href=topNavMenu.shared.fuel.href, active=topNavMenu.shared.fuel.active,
+       icon="fuel-pump", tone="yellow", description="Estimate fuel usage, range and costs."},
+      {id="loan", label="Boat Loan & Ownership Calculator", href=topNavBasePath & "/boat-loan-calculator/",
+       active=topNavBoatLoanActive, icon="calculator", description="Estimate payments and costs."},
+      {id="weather", label="Marine Weather", href=topNavMenu.shared.weather.href, active=topNavMenu.shared.weather.active,
+       icon="marine-weather", separator=true, description="Current conditions and forecasts."},
+      {id="timing", label="Route Timing Guide",
+       href=topNavMenu.shared.manual.href & "##12-understand-the-cruise-timeline-time-and-fuel-estimates",
+       icon="clock", description="Understand travel time and daily legs."},
+      {id="mileage", label="Mileage Override Guide", href=topNavMenu.shared.loopGuide.href & "##mileage-override",
+       icon="mileage-override", description="When and how to adjust distances."}
+    ]}]
+  },
+  {
+    id="Help", label="Help", icon="help", layout="rows", active=topNavHelpActive, helpHook=true,
+    headingIcon="help", description="Guidance and support for your planning.",
+    sections=[{items=[
+      {id="helpCenter", label=topNavMenu.shared.helpCenter.label, href=topNavMenu.shared.helpCenter.href,
+       icon="explore", active=(topNavActive EQ "help" AND NOT topNavUserManualActive),
+       description="Guides, tutorials, and frequently asked questions."},
+      {id="manual", label=topNavMenu.shared.manual.label, href=topNavMenu.shared.manual.href, active=topNavMenu.shared.manual.active,
+       icon="document", description="Step-by-step instructions for FloatPlanWizard."},
+      {id="faq", label="FAQ", href=topNavBasePath & "/faq/", active=topNavFaqActive, icon="help",
+       separator=true, description="Answers to common questions."},
+      {id="contact", label="Contact Support", href=topNavMenu.shared.contact.href, icon="help",
+       active=(topNavActive EQ "help-contact"), description="Contact the FloatPlanWizard team."},
+      {id="support", label="Submit a Support Request", href=topNavMenu.shared.contact.href & "?mode=support##contactForm",
+       active=(topNavActive EQ "help-support"), icon="document", separator=true, description="Report a problem or request assistance."},
+      {id="feedback", label="Suggest a Feature", href=topNavMenu.shared.contact.href & "?mode=feedback##contactForm",
+       active=(topNavActive EQ "help-feedback"), icon="learn", description="Share ideas to improve FloatPlanWizard."}
+    ]}]
+  }
+];
+
+function renderFpwPublicNavTracking(required struct entry, required boolean signedIn) {
+  if (arguments.signedIn OR NOT structKeyExists(arguments.entry, "tracking")) {
+    return "";
+  }
+  var tracking = arguments.entry.tracking;
+  return ' data-fpw-nav-track="' & encodeForHTMLAttribute(tracking.event) & '" data-fpw-nav-track-location="public_header"'
+    & ' data-fpw-nav-track-menu-group="resources" data-fpw-nav-track-label="' & encodeForHTMLAttribute(tracking.label)
+    & '" data-fpw-nav-track-destination-key="' & encodeForHTMLAttribute(tracking.destination) & '" data-fpw-nav-track-auth-state="signed_out"';
+}
+
+topNavMenu.actions = [
+  {id="pricing", label="Pricing", href=topNavBasePath & "/app/pricing.cfm", visible=NOT topNavIsLoggedIn,
+    cssClass="fpw-nav-link fpw-pricing-link", icon="pricing"},
+  {id="dashboard", label=topNavMenu.shared.dashboard.label, href=topNavMenu.shared.dashboard.href,
+    visible=topNavIsLoggedIn AND NOT topNavShowAppSubnav, active=topNavMenu.shared.dashboard.active,
+    cssClass="fpw-nav-link fpw-dashboard-link", icon=topNavMenu.shared.dashboard.icon},
+  {id="account", label=topNavUserDisplayName, visible=topNavIsLoggedIn, active=topNavActive EQ "account",
+    panelId="fpwAccountMenu", icon="user", children=[
+      {id="profile", label="My Account", href=topNavBasePath & "/app/account.cfm", icon="user", description="Profile and settings"},
+      topNavMenu.shared.logout
+    ]},
+  {id="logout", label=topNavMenu.shared.logout.label, href=topNavMenu.shared.logout.href, visible=topNavIsLoggedIn,
+    cssClass="fpw-nav-link fpw-logout-direct", logout=true, textOnly=true},
+  {id="join", label=topNavMenu.shared.join.label, href=topNavMenu.shared.join.href, visible=NOT topNavIsLoggedIn,
+    cssClass="fpw-cta fpw-cta-primary", arrow=true},
+  {id="login", label=topNavApprovedHome ? "Log In" : "Login", href=topNavBasePath & "/app/login.cfm", visible=NOT topNavIsLoggedIn,
+    cssClass="fpw-nav-link fpw-login-link", icon="user", approvedIcon=true, authIntent="dashboard", authLabel="Account"}
+];
+
+// The responsive controller moves existing guest action nodes to preserve keyboard order.
+// Each pair names the node to move and the sibling it precedes in that layout.
+topNavMenu.guestPlacement = {
+  mobile = ["signup", "pricing"],
+  desktopHome = [["login", "signup"], ["pricing", "login"]],
+  desktopInner = ["pricing", "signup"]
+};
+
+topNavMenu.workspace = [
+  topNavMenu.shared.dashboard,
+  topNavMenu.shared.activeCruise,
+  {id="monitoring", label="Monitor", href=topNavBasePath & "/app/monitoring.cfm",
+    icon="workspace-monitor", active=topNavActive EQ "monitoring"},
+  topNavMenu.shared.weather,
+  topNavMenu.shared.fuel
+];
+if (structKeyExists(topNavHelpSections, topNavHelpPage)) {
+  arrayAppend(topNavMenu.workspace, {
+    id="context-help", label="Help for this page", icon="help", cssClass="fpw-context-help",
+    href=topNavMenu.shared.manual.href & "##" & topNavHelpSections[topNavHelpPage], active=false
+  });
+}
 </cfscript>
 
 <cfoutput>
-  <link rel="stylesheet" href="#topNavBasePath#/assets/css/explore-menu.css?v=20261116-approved-bahamas">
   <header class="fpw-site-header fpw-nav-v2<cfif topNavIsLoggedIn> fpw-site-header--logged-in</cfif><cfif topNavShowAppSubnav> fpw-site-header--app</cfif>" role="banner" data-fpw-nav>
-    <cfif NOT topNavIsLoggedIn>
+    <cfif topNavMenu.launch.visible>
       <div class="fpw-launch-strip">
         <div class="fpw-launch-inner">
           <span class="fpw-launch-icon" aria-hidden="true">#renderFpwNavIcon("launch", "fpw-launch-svg")#</span>
@@ -438,21 +662,21 @@ topNavShowAppSubnav = topNavIsLoggedIn
           <cfelse>
             <span class="fpw-launch-copy"><strong>FloatPlanWizard</strong> &mdash; Plan routes, create float plans, and organize trip details <span aria-hidden="true">&bull;</span> No Credit Card Required</span>
           </cfif>
-          <a class="fpw-launch-link" href="#topNavBasePath#/app/join.cfm">Learn More <span aria-hidden="true">&rarr;</span></a>
+          <a class="fpw-launch-link" href="#topNavMenu.launch.href#">#topNavMenu.launch.label# <span aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
     </cfif>
 
     <div class="fpw-nav-shell">
       <div class="fpw-nav-inner">
-        <a class="fpw-brand" href="<cfif topNavApprovedHome>#topNavBasePath#/<cfelseif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm<cfelse>#topNavBasePath#/##top</cfif>" aria-label="FloatPlanWizard home">
+        <a class="fpw-brand" href="#topNavMenu.brand.href#" aria-label="#topNavMenu.brand.ariaLabel#">
           <cfif topNavApprovedHome>
             <span class="fpw-home-wordmark">
               <svg width="27" height="27" viewBox="0 0 27 27" aria-hidden="true" focusable="false">
                 <ellipse cx="13.2" cy="13.4" rx="7.8" ry="7.9" fill="none" stroke="currentColor" stroke-width="1.25"/>
                 <path fill="currentColor" d="M13.2 0 14.8 11.9 27 13.4 15.2 14.9 13.2 27 12.1 14.9 0 13.7 11.9 11.7Z"/>
               </svg>
-              <span>FloatPlanWizard</span>
+              <span>#topNavMenu.brand.label#</span>
             </span>
           <cfelse>
             <span class="fpw-brand__mark" aria-hidden="true">
@@ -460,7 +684,7 @@ topNavShowAppSubnav = topNavIsLoggedIn
             </span>
 
             <span class="fpw-brand__text">
-              <span class="fpw-brand__name">FloatPlanWizard</span>
+              <span class="fpw-brand__name">#topNavMenu.brand.label#</span>
               <span class="fpw-brand__tagline">Built for serious recreational boaters</span>
             </span>
           </cfif>
@@ -480,102 +704,101 @@ topNavShowAppSubnav = topNavIsLoggedIn
 
         <div class="fpw-nav-menu" id="fpwPrimaryNav" data-fpw-nav-menu>
           <div class="fpw-mobile-drawer-head">
-            <a class="fpw-mobile-brand" href="<cfif topNavApprovedHome>#topNavBasePath#/<cfelseif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm<cfelse>#topNavBasePath#/##top</cfif>" aria-label="FloatPlanWizard home">
+            <a class="fpw-mobile-brand" href="#topNavMenu.brand.href#" aria-label="#topNavMenu.brand.ariaLabel#">
               <span class="fpw-brand__mark" aria-hidden="true">
                 #renderFpwNavIcon("brand-wheel", "fpw-helm-icon")#
               </span>
-              <span>FloatPlanWizard</span>
+              <span>#topNavMenu.brand.label#</span>
             </a>
             <button class="fpw-mobile-close" type="button" aria-label="Close menu" data-fpw-mobile-close>&times;</button>
           </div>
 
           <nav class="fpw-primary-nav<cfif topNavIsLoggedIn> fpw-primary-nav--member</cfif>" aria-label="Primary navigation">
-            <div class="fpw-dropdown fpw-dropdown--plan" data-fpw-dropdown><button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavPlanActive> is-active</cfif>" id="fpwPlanToggle" type="button" aria-expanded="false" aria-controls="fpwPlanMenu" data-fpw-dropdown-toggle>#renderFpwApprovedNavIcon("plan", "fpw-nav-icon")#<span>Plan a Trip</span><svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg></button><div class="fpw-dropdown-menu fpw-plan-menu" id="fpwPlanMenu" aria-labelledby="fpwPlanToggle" hidden><div class="fpw-menu-scroll"><div class="fpw-menu-heading">#renderFpwApprovedNavIcon("route-planning", "")#<div><h2>Plan a Trip</h2><p>Everything you need to prepare and share a boating trip.</p></div></div>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/dashboard.cfm?recoveryAction=planner">#renderFpwApprovedNavIcon("route-planning", "fpw-menu-row-icon fpw-icon--yellow")#<span><strong>Route &amp; Trip Generator</strong><small>Build and customize your route.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/dashboard.cfm?recoveryAction=routes">#renderFpwApprovedNavIcon("route-planning", "fpw-menu-row-icon fpw-icon--yellow")#<span><strong>My Routes</strong><small>View and manage saved routes.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="<cfif topNavIsLoggedIn>#topNavBasePath#/app/dashboard.cfm##vesselsPanel<cfelse>#topNavBasePath#/app/dashboard.cfm</cfif>" <cfif NOT topNavIsLoggedIn>data-fpw-auth-intent="dashboard" data-fpw-auth-source-page="top_nav" data-fpw-auth-section="top_nav" data-fpw-auth-cta-type="account" data-fpw-auth-label="My Vessels"</cfif>>#renderFpwApprovedNavIcon("ship", "fpw-menu-row-icon fpw-icon--yellow")#<span><strong>My Vessels</strong><small>Manage vessel specs.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row fpw-menu-row--separator" href="#topNavBasePath#/app/dashboard.cfm?recoveryAction=plans">#renderFpwApprovedNavIcon("float-plan", "fpw-menu-row-icon fpw-icon--orange")#<span><strong>Float Plan Workspace</strong><small>View and continue your float plans.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/active-cruise.cfm" <cfif topNavActive EQ 'active-cruise'>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("boat-vessel", "fpw-menu-row-icon")#<span><strong>Active Cruise</strong><small>Monitor your trip in real time.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/help/##follow">#renderFpwApprovedNavIcon("pin", "fpw-menu-row-icon")#<span><strong>How to Follow a Trip</strong><small>Learn how to view a shared trip.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </div></div></div>
-            <div class="fpw-dropdown fpw-dropdown--explore" data-fpw-dropdown><button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavExploreActive> is-active</cfif>" id="fpwExploreToggle" type="button" aria-expanded="false" aria-controls="fpwExploreMenu" data-fpw-dropdown-toggle>#renderFpwApprovedNavIcon("explore", "fpw-nav-icon")#<span>Explore</span><svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg></button><div class="fpw-dropdown-menu fpw-explore-menu" id="fpwExploreMenu" aria-labelledby="fpwExploreToggle" hidden><div class="fpw-menu-scroll"><div class="fpw-explore-grid"><section class="fpw-explore-guides" aria-labelledby="fpwCruisingGuidesTitle"><h2 id="fpwCruisingGuidesTitle">#renderFpwApprovedNavIcon("explore", "")#Cruising Guides</h2>
-            <a class="fpw-guide-menu-card" href="#topNavBasePath#/boating-guides/chesapeake-bay/" <cfif topNavChesapeakeGuideActive>aria-current="page"</cfif>><img src="#topNavBasePath#/assets/images/navigation/explore/chesapeake-menu.jpg" width="549" height="438" alt="Chesapeake Bay lighthouse at sunset"><span><strong>Chesapeake Bay<br> Cruising Guide</strong><small>Routes, destinations, travel times and more.</small></span></a>
-            <a class="fpw-guide-menu-card" href="#topNavBasePath#/great-loop/trip-planning/" <cfif findNoCase('/great-loop/trip-planning', topNavRequestPath) GT 0>aria-current="page"</cfif>><img src="#topNavBasePath#/assets/images/navigation/explore/great-loop-menu.jpg" width="549" height="396" alt="Cruising boat on a tree-lined waterway"><span><strong>Great Loop<br> Planning Guide</strong><small>Plan your entire loop with FPW.</small></span></a>
-            <a class="fpw-menu-row fpw-menu-row--separator" href="#topNavBasePath#/boating-guides/" <cfif topNavActive EQ 'explore-guides'>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("document", "fpw-menu-row-icon")#<span><strong>All Cruising Guides</strong></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a></section><section class="fpw-explore-libraries" aria-labelledby="fpwLoopLibrariesTitle"><h2 id="fpwLoopLibrariesTitle">#renderFpwApprovedNavIcon("pin", "")#Great Loop Libraries</h2>
-            <a class="fpw-menu-row" href="#topNavBasePath#/great-loop/ports/" <cfif findNoCase('/great-loop/ports/', topNavRequestPath) GT 0>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("ship", "fpw-menu-row-icon")#<span><strong>Ports</strong></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/great-loop/anchorages/" <cfif findNoCase('/great-loop/anchorages/', topNavRequestPath) GT 0>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("anchor", "fpw-menu-row-icon")#<span><strong>Anchorages</strong></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/great-loop/bridges/" <cfif findNoCase('/great-loop/bridges/', topNavRequestPath) GT 0>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("bridge", "fpw-menu-row-icon")#<span><strong>Bridges</strong></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/great-loop/locks/" <cfif findNoCase('/great-loop/locks/', topNavRequestPath) GT 0>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("lock", "fpw-menu-row-icon")#<span><strong>Locks</strong></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/fpw_great_loop_clockwise/"<cfif topNavActive EQ "explore-legs"> aria-current="page"</cfif>>#renderFpwApprovedNavIcon("waves", "fpw-menu-row-icon")#<span><strong>Great Loop Waterway Legs</strong></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </section><section class="fpw-explore-feature" aria-labelledby="fpwFeaturedDestinationTitle"><h2 id="fpwFeaturedDestinationTitle"><svg class="fpw-explore-feature-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.47 6.03.88-4.36 4.25 1.03 6-5.4-2.84-5.4 2.84 1.03-6-4.36-4.25 6.03-.88z"/></svg>Featured Destination</h2>
-            <img src="#topNavBasePath#/assets/images/navigation/explore/bahamas-featured.jpg" width="710" height="376" alt="Turquoise Bahamas islands and sailboat viewed from above">
-            <h3>Bahamas Guide</h3>
-            <p>Routes, island destinations, customs, and trip planning for a successful Bahamas cruise.</p>
-            <a class="fpw-explore-cta" href="#topNavBasePath#/boating-guides/bahamas/" <cfif findNoCase('/boating-guides/bahamas', topNavRequestPath) GT 0>aria-current="page"</cfif>><span>View Bahamas Guide</span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </section></div></div></div></div>
-            <div class="fpw-dropdown fpw-dropdown--learn" data-fpw-dropdown><button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavLearnActive> is-active</cfif>" id="fpwLearnToggle" type="button" aria-expanded="false" aria-controls="fpwLearnMenu" data-fpw-dropdown-toggle>#renderFpwApprovedNavIcon("learn", "fpw-nav-icon")#<span>Learn</span><svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg></button><div class="fpw-dropdown-menu fpw-learn-menu" id="fpwLearnMenu" aria-labelledby="fpwLearnToggle" hidden><div class="fpw-menu-scroll"><div class="fpw-menu-columns"><section aria-labelledby="fpwBoatingSafetyTitle"><h2 id="fpwBoatingSafetyTitle"><a class="fpw-resource-section-link" href="#topNavBasePath#/solo-boating-safety-guide/" <cfif NOT topNavIsLoggedIn>data-fpw-nav-track="public_nav_boating_safety_click" data-fpw-nav-track-location="public_header" data-fpw-nav-track-menu-group="resources" data-fpw-nav-track-label="Boating Safety" data-fpw-nav-track-destination-key="solo_boating_safety_guide" data-fpw-nav-track-auth-state="signed_out"</cfif>>Boating Safety</a></h2>
-            <a class="fpw-menu-row" href="#topNavBasePath#/solo-boating-safety-guide/" <cfif topNavSoloBoatingGuideActive>aria-current="page"</cfif> <cfif NOT topNavIsLoggedIn>data-fpw-nav-track="public_nav_solo_boating_safety_guide_click" data-fpw-nav-track-location="public_header" data-fpw-nav-track-menu-group="resources" data-fpw-nav-track-label="Solo Boating Safety Guide" data-fpw-nav-track-destination-key="solo_boating_safety_guide" data-fpw-nav-track-auth-state="signed_out"</cfif>>#renderFpwApprovedNavIcon("ship", "fpw-menu-row-icon")#<span><strong>Solo Boating Safety</strong><small>Prepare for a safer solo trip.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/shore-contact-overdue-boater/" <cfif topNavShoreContactGuideActive>aria-current="page"</cfif> <cfif NOT topNavIsLoggedIn>data-fpw-nav-track="public_nav_shore_contact_guide_click" data-fpw-nav-track-location="public_header" data-fpw-nav-track-menu-group="resources" data-fpw-nav-track-label="Shore Contact Guide" data-fpw-nav-track-destination-key="shore_contact_overdue_boater" data-fpw-nav-track-auth-state="signed_out"</cfif>>#renderFpwApprovedNavIcon("document", "fpw-menu-row-icon")#<span><strong>Shore Contact Guide</strong><small>What to do when a boater misses a check-in or expected return.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/common-boating-emergencies/" <cfif topNavCommonBoatingEmergenciesActive>aria-current="page"</cfif> <cfif NOT topNavIsLoggedIn>data-fpw-nav-track="public_nav_common_boating_emergencies_click" data-fpw-nav-track-location="public_header" data-fpw-nav-track-menu-group="resources" data-fpw-nav-track-label="Common Boating Emergencies" data-fpw-nav-track-destination-key="common_boating_emergencies" data-fpw-nav-track-auth-state="signed_out"</cfif>>#renderFpwApprovedNavIcon("help", "fpw-menu-row-icon")#<span><strong>Boating Emergencies</strong><small>Prepare for common situations afloat.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </section><section aria-labelledby="fpwUsingFpwTitle"><h2 id="fpwUsingFpwTitle">Using FPW</h2>
-            <a class="fpw-menu-row" href="#topNavBasePath#/why-use-a-float-plan/" <cfif topNavWhyFloatPlanActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("document", "fpw-menu-row-icon")#<span><strong>Why Use a Float Plan</strong><small>Understand the purpose of a float plan.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavHowHref#">#renderFpwApprovedNavIcon("plan", "fpw-menu-row-icon")#<span><strong>How FPW Works</strong><small>Plan, share, and manage your trip.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/##fpwProductPreview">#renderFpwApprovedNavIcon("tools", "fpw-menu-row-icon")#<span><strong>Features</strong><small>Explore FloatPlanWizard.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </section></div></div></div></div>
-            <div class="fpw-dropdown fpw-dropdown--tools" data-fpw-dropdown><button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavToolsActive> is-active</cfif>" id="fpwToolsToggle" type="button" aria-expanded="false" aria-controls="fpwToolsMenu" data-fpw-dropdown-toggle>#renderFpwApprovedNavIcon("tools", "fpw-nav-icon")#<span>Tools</span><svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg></button><div class="fpw-dropdown-menu fpw-tools-menu" id="fpwToolsMenu" aria-labelledby="fpwToolsToggle" hidden><div class="fpw-menu-scroll"><div class="fpw-menu-heading">#renderFpwApprovedNavIcon("tools", "")#<div><h2>Tools</h2><p>Calculators and information to help make planning decisions.</p></div></div>
-            <a class="fpw-menu-row" href="#topNavBasePath#/boat-fuel-calculator/" <cfif topNavFuelActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("fuel-pump", "fpw-menu-row-icon fpw-icon--yellow")#<span><strong>Fuel Calculator</strong><small>Estimate fuel usage, range and costs.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/boat-loan-calculator/" <cfif topNavBoatLoanActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("calculator", "fpw-menu-row-icon")#<span><strong>Boat Loan &amp; Ownership Calculator</strong><small>Estimate payments and costs.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row fpw-menu-row--separator" href="#topNavBasePath#/app/weather.cfm" <cfif topNavWeatherActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("marine-weather", "fpw-menu-row-icon")#<span><strong>Marine Weather</strong><small>Current conditions and forecasts.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/user-manual.cfm##12-understand-the-cruise-timeline-time-and-fuel-estimates">#renderFpwApprovedNavIcon("clock", "fpw-menu-row-icon")#<span><strong>Route Timing Guide</strong><small>Understand travel time and daily legs.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/great-loop/trip-planning/##mileage-override">#renderFpwApprovedNavIcon("mileage-override", "fpw-menu-row-icon")#<span><strong>Mileage Override Guide</strong><small>When and how to adjust distances.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </div></div></div>
-            <div class="fpw-dropdown fpw-dropdown--help fpw-help-dropdown" data-fpw-dropdown data-fpw-help-dropdown><button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavHelpActive> is-active</cfif>" id="fpwHelpToggle" type="button" aria-expanded="false" aria-controls="fpwHelpMenu" data-fpw-dropdown-toggle>#renderFpwApprovedNavIcon("help", "fpw-nav-icon")#<span>Help</span><svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg></button><div class="fpw-dropdown-menu fpw-help-menu" id="fpwHelpMenu" aria-labelledby="fpwHelpToggle" hidden><div class="fpw-menu-scroll"><div class="fpw-menu-heading">#renderFpwApprovedNavIcon("help", "")#<div><h2>Help</h2><p>Guidance and support for your planning.</p></div></div>
-            <a class="fpw-menu-row" href="#topNavBasePath#/help/" <cfif topNavActive EQ 'help' AND NOT topNavUserManualActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("explore", "fpw-menu-row-icon")#<span><strong>Help Center</strong><small>Guides, tutorials, and frequently asked questions.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/user-manual.cfm" <cfif topNavUserManualActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("document", "fpw-menu-row-icon")#<span><strong>User Manual</strong><small>Step-by-step instructions for FloatPlanWizard.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row fpw-menu-row--separator" href="#topNavBasePath#/faq/" <cfif topNavFaqActive>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("help", "fpw-menu-row-icon")#<span><strong>FAQ</strong><small>Answers to common questions.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/contact.cfm" <cfif topNavActive EQ 'help-contact'>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("help", "fpw-menu-row-icon")#<span><strong>Contact Support</strong><small>Contact the FloatPlanWizard team.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row fpw-menu-row--separator" href="#topNavBasePath#/app/contact.cfm?mode=support##contactForm" <cfif topNavActive EQ 'help-support'>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("document", "fpw-menu-row-icon")#<span><strong>Submit a Support Request</strong><small>Report a problem or request assistance.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="fpw-menu-row" href="#topNavBasePath#/app/contact.cfm?mode=feedback##contactForm" <cfif topNavActive EQ 'help-feedback'>aria-current="page"</cfif>>#renderFpwApprovedNavIcon("learn", "fpw-menu-row-icon")#<span><strong>Suggest a Feature</strong><small>Share ideas to improve FloatPlanWizard.</small></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
-            </div></div></div>
+            <cfloop array="#topNavMenu.primary#" index="topNavGroup">
+              <cfif structKeyExists(topNavGroup, "visible") AND NOT topNavGroup.visible><cfcontinue></cfif>
+              <cfset topNavGroupClass = lCase(topNavGroup.id)>
+              <cfset topNavToggleId = "fpw" & topNavGroup.id & "Toggle">
+              <cfset topNavPanelId = "fpw" & topNavGroup.id & "Menu">
+              <div class="fpw-dropdown fpw-dropdown--#topNavGroupClass#<cfif structKeyExists(topNavGroup, 'helpHook') AND topNavGroup.helpHook> fpw-help-dropdown</cfif>"
+                   data-fpw-dropdown<cfif structKeyExists(topNavGroup, "helpHook") AND topNavGroup.helpHook> data-fpw-help-dropdown</cfif>>
+                <button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavGroup.active> is-active</cfif>" id="#topNavToggleId#" type="button"
+                        aria-expanded="false" aria-controls="#topNavPanelId#" data-fpw-dropdown-toggle>#renderFpwApprovedNavIcon(topNavGroup.icon, "fpw-nav-icon")#<span>#encodeForHTML(topNavGroup.label)#</span><svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg></button>
+                <div class="fpw-dropdown-menu fpw-#topNavGroupClass#-menu" id="#topNavPanelId#" aria-labelledby="#topNavToggleId#" hidden>
+                  <div class="fpw-menu-scroll">
+                    <cfif topNavGroup.layout EQ "rows">
+                      <div class="fpw-menu-heading">#renderFpwApprovedNavIcon(topNavGroup.headingIcon, "")#<div><h2>#encodeForHTML(topNavGroup.label)#</h2><p>#encodeForHTML(topNavGroup.description)#</p></div></div>
+                    <cfelseif topNavGroup.layout EQ "explore">
+                      <div class="fpw-explore-grid">
+                    <cfelse>
+                      <div class="fpw-menu-columns">
+                    </cfif>
+
+                    <cfloop array="#topNavGroup.sections#" index="topNavSection">
+                      <cfif structKeyExists(topNavSection, "visible") AND NOT topNavSection.visible><cfcontinue></cfif>
+                      <cfif topNavGroup.layout NEQ "rows">
+                        <section<cfif structKeyExists(topNavSection, "className")> class="#topNavSection.className#"</cfif> aria-labelledby="#topNavSection.id#">
+                        <h2 id="#topNavSection.id#"><cfif structKeyExists(topNavSection, "icon")><cfif topNavSection.icon EQ "featured-star"><svg class="fpw-explore-feature-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.47 6.03.88-4.36 4.25 1.03 6-5.4-2.84-5.4 2.84 1.03-6-4.36-4.25 6.03-.88z"/></svg><cfelse>#renderFpwApprovedNavIcon(topNavSection.icon, "")#</cfif></cfif><cfif structKeyExists(topNavSection, "href")><a class="fpw-resource-section-link" href="#encodeForHTMLAttribute(topNavSection.href)#"#renderFpwPublicNavTracking(topNavSection, topNavIsLoggedIn)#>#encodeForHTML(topNavSection.label)#</a><cfelse>#encodeForHTML(topNavSection.label)#</cfif></h2>
+                      </cfif>
+
+                      <cfloop array="#topNavSection.items#" index="topNavItem">
+                        <cfif structKeyExists(topNavItem, "visible") AND NOT topNavItem.visible><cfcontinue></cfif>
+                        <cfset topNavCurrent = structKeyExists(topNavItem, "active") AND topNavItem.active>
+                        <cfif structKeyExists(topNavItem, "kind") AND topNavItem.kind EQ "guideCard">
+                          <a class="fpw-guide-menu-card" href="#encodeForHTMLAttribute(topNavItem.href)#"<cfif topNavCurrent> aria-current="page"</cfif>><img
+                             src="#encodeForHTMLAttribute(topNavItem.image.src)#" width="#topNavItem.image.width#" height="#topNavItem.image.height#"
+                             alt="#encodeForHTMLAttribute(topNavItem.image.alt)#"><span><strong><cfloop from="1" to="#arrayLen(topNavItem.labelLines)#" index="topNavLine"><cfif topNavLine GT 1><br> </cfif>#encodeForHTML(topNavItem.labelLines[topNavLine])#</cfloop></strong><small>#encodeForHTML(topNavItem.description)#</small></span></a>
+                        <cfelseif structKeyExists(topNavItem, "kind") AND topNavItem.kind EQ "feature">
+                          <img src="#encodeForHTMLAttribute(topNavItem.image.src)#" width="#topNavItem.image.width#" height="#topNavItem.image.height#" alt="#encodeForHTMLAttribute(topNavItem.image.alt)#">
+                          <h3>#encodeForHTML(topNavItem.title)#</h3>
+                          <p>#encodeForHTML(topNavItem.description)#</p>
+                          <a class="fpw-explore-cta" href="#encodeForHTMLAttribute(topNavItem.href)#"<cfif topNavCurrent> aria-current="page"</cfif>><span>#encodeForHTML(topNavItem.label)#</span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
+                        <cfelse>
+                          <cfset topNavRowIconClass = "fpw-menu-row-icon">
+                          <cfif structKeyExists(topNavItem, "tone")>
+                            <cfset topNavRowIconClass &= " fpw-icon--" & topNavItem.tone>
+                          </cfif>
+                          <a class="fpw-menu-row<cfif structKeyExists(topNavItem, 'separator') AND topNavItem.separator> fpw-menu-row--separator</cfif>"
+                             href="#encodeForHTMLAttribute(topNavItem.href)#"<cfif topNavCurrent> aria-current="page"</cfif>#renderFpwPublicNavTracking(topNavItem, topNavIsLoggedIn)#>#renderFpwApprovedNavIcon(topNavItem.icon, topNavRowIconClass)#<span><strong>#encodeForHTML(topNavItem.label)#</strong><cfif structKeyExists(topNavItem, "description")><small>#encodeForHTML(topNavItem.description)#</small></cfif></span><span class="fpw-menu-arrow" aria-hidden="true">&rarr;</span></a>
+                        </cfif>
+                      </cfloop>
+                      <cfif topNavGroup.layout NEQ "rows"></section></cfif>
+                    </cfloop>
+                    <cfif topNavGroup.layout NEQ "rows"></div></cfif>
+                  </div>
+                </div>
+              </div>
+            </cfloop>
           </nav>
 
           <div class="fpw-nav-actions">
-            <cfif NOT topNavIsLoggedIn><a class="fpw-nav-link fpw-pricing-link" href="#topNavBasePath#/app/pricing.cfm">#renderFpwNavIcon("pricing", "fpw-nav-icon")#<span>Pricing</span></a></cfif>
-            <cfif topNavIsLoggedIn>
-              <cfif NOT topNavShowAppSubnav>
-                <a class="fpw-nav-link fpw-dashboard-link<cfif topNavActive EQ 'dashboard'> is-active</cfif>" href="#topNavBasePath#/app/dashboard.cfm"<cfif topNavActive EQ 'dashboard'> aria-current="page"</cfif>>
-                  <svg class="fpw-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="6" height="6"></rect><rect x="14" y="4" width="6" height="6"></rect><rect x="4" y="14" width="6" height="6"></rect><rect x="14" y="14" width="6" height="6"></rect></svg>
-                  <span>Dashboard</span>
-                </a>
+            <cfloop array="#topNavMenu.actions#" index="topNavAction">
+              <cfif NOT structKeyExists(topNavAction, "visible") OR topNavAction.visible>
+                <cfif structKeyExists(topNavAction, "children")>
+                  <div class="fpw-dropdown fpw-account-dropdown" data-fpw-dropdown>
+                    <button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavAction.active> is-active</cfif>" type="button" aria-expanded="false" aria-controls="#topNavAction.panelId#" data-fpw-dropdown-toggle>
+                      #renderFpwApprovedNavIcon(topNavAction.icon, "fpw-nav-icon")#
+                      <span class="fpw-member-identity" data-fpw-member-identity data-fpw-member-email="#encodeForHTMLAttribute(topNavEmail)#" data-clarity-mask="True">#encodeForHTML(topNavAction.label)#</span>
+                      <svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg>
+                    </button>
+                    <div class="fpw-dropdown-menu fpw-dropdown-menu-right" id="#topNavAction.panelId#" hidden><div class="fpw-menu-scroll">
+                      <cfloop array="#topNavAction.children#" index="topNavAccountItem">
+                        <cfif structKeyExists(topNavAccountItem, "visible") AND NOT topNavAccountItem.visible><cfcontinue></cfif>
+                        <a href="#topNavAccountItem.href#"<cfif structKeyExists(topNavAccountItem, "logout") AND topNavAccountItem.logout> data-fpw-member-logout</cfif>>
+                          #renderFpwActionIcon(topNavAccountItem.icon, "fpw-dropdown-icon")#
+                          <span><strong>#encodeForHTML(topNavAccountItem.label)#</strong><small>#encodeForHTML(topNavAccountItem.description)#</small></span>
+                        </a>
+                      </cfloop>
+                    </div></div>
+                  </div>
+                <cfelse>
+                  <a class="#topNavAction.cssClass#<cfif structKeyExists(topNavAction, 'active') AND topNavAction.active> is-active</cfif>" href="#topNavAction.href#"<cfif structKeyExists(topNavAction, "active") AND topNavAction.active> aria-current="page"</cfif><cfif structKeyExists(topNavAction, "logout") AND topNavAction.logout> data-fpw-member-logout</cfif><cfif structKeyExists(topNavAction, "authIntent")> data-fpw-auth-intent="#topNavAction.authIntent#" data-fpw-auth-source-page="top_nav" data-fpw-auth-section="top_nav" data-fpw-auth-cta-type="account" data-fpw-auth-label="#topNavAction.authLabel#"</cfif>><cfif structKeyExists(topNavAction, "textOnly") AND topNavAction.textOnly>#encodeForHTML(topNavAction.label)#<cfelse>
+                    <cfif structKeyExists(topNavAction, "icon")><cfif structKeyExists(topNavAction, "approvedIcon") AND topNavAction.approvedIcon>#renderFpwApprovedNavIcon(topNavAction.icon, "fpw-nav-icon")#<cfelse>#renderFpwActionIcon(topNavAction.icon, "fpw-nav-icon")#</cfif></cfif>
+                    <span>#encodeForHTML(topNavAction.label)#</span>
+                    <cfif structKeyExists(topNavAction, "arrow") AND topNavAction.arrow><span class="fpw-cta-arrow" aria-hidden="true">&rarr;</span></cfif>
+                  </cfif></a>
+                </cfif>
               </cfif>
-              <div class="fpw-dropdown fpw-account-dropdown" data-fpw-dropdown>
-                <button class="fpw-nav-link fpw-dropdown-toggle<cfif topNavActive EQ 'account'> is-active</cfif>" type="button" aria-expanded="false" aria-controls="fpwAccountMenu" data-fpw-dropdown-toggle>
-                  #renderFpwApprovedNavIcon("user", "fpw-nav-icon")#
-                  <span class="fpw-member-identity" data-fpw-member-identity data-fpw-member-email="#encodeForHTMLAttribute(topNavEmail)#" data-clarity-mask="True">#encodeForHTML(topNavUserDisplayName)#</span>
-                  <svg class="fpw-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"></path></svg>
-                </button>
-                <div class="fpw-dropdown-menu fpw-dropdown-menu-right" id="fpwAccountMenu" hidden><div class="fpw-menu-scroll">
-                  <a href="#topNavBasePath#/app/account.cfm">
-                    #renderFpwNavIcon("user", "fpw-dropdown-icon")#
-                    <span><strong>My Account</strong><small>Profile and settings</small></span>
-                  </a>
-                  <a href="#topNavBasePath#/index.cfm" data-fpw-member-logout>
-                    <svg class="fpw-dropdown-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 17 15 12 10 7"></path><path d="M15 12H3"></path><path d="M21 4v16"></path></svg>
-                    <span><strong>Logout</strong><small>Sign out securely</small></span>
-                  </a>
-                </div></div>
-              </div>
-              <a class="fpw-nav-link fpw-logout-direct" href="#topNavBasePath#/index.cfm" data-fpw-member-logout>Logout</a>
-            <cfelse>
-              <a class="fpw-cta fpw-cta-primary" href="#topNavBasePath#/app/join.cfm">
-                <span>Start Free</span>
-                <span class="fpw-cta-arrow" aria-hidden="true">&rarr;</span>
-              </a>
-              <a class="fpw-nav-link fpw-login-link" href="#topNavBasePath#/app/login.cfm" data-fpw-auth-intent="dashboard" data-fpw-auth-source-page="top_nav" data-fpw-auth-section="top_nav" data-fpw-auth-cta-type="account" data-fpw-auth-label="Account">
-                #renderFpwApprovedNavIcon("user", "fpw-nav-icon")#
-                <span><cfif topNavApprovedHome>Log In<cfelse>Login</cfif></span>
-              </a>
-            </cfif>
+            </cfloop>
           </div>
         </div>
       </div>
@@ -586,310 +809,23 @@ topNavShowAppSubnav = topNavIsLoggedIn
     <cfif topNavShowAppSubnav>
       <nav class="fpw-app-subnav" aria-label="Member workspace navigation">
         <div class="fpw-app-subnav-inner">
-          <a class="fpw-app-link<cfif topNavActive EQ 'dashboard'> is-active</cfif>" href="#topNavBasePath#/app/dashboard.cfm"<cfif topNavActive EQ 'dashboard'> aria-current="page"</cfif>>
-            <svg class="fpw-subnav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="6" height="6"></rect><rect x="14" y="4" width="6" height="6"></rect><rect x="4" y="14" width="6" height="6"></rect><rect x="14" y="14" width="6" height="6"></rect></svg>
-            <span>Dashboard</span>
-          </a>
-          <a class="fpw-app-link<cfif topNavActive EQ 'active-cruise'> is-active</cfif>" href="#topNavBasePath#/app/active-cruise.cfm"<cfif topNavActive EQ 'active-cruise'> aria-current="page"</cfif>>
-            <svg class="fpw-subnav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19h16"></path><path d="M7 16h8l3-4H9z"></path><path d="M9 12V5l6 7"></path></svg>
-            <span>Active Cruise</span>
-          </a>
-          <a class="fpw-app-link<cfif topNavActive EQ 'monitoring'> is-active</cfif>" href="#topNavBasePath#/app/monitoring.cfm"<cfif topNavActive EQ 'monitoring'> aria-current="page"</cfif>>
-            <svg class="fpw-subnav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 17h16"></path><path d="M7 14l4-4 3 3 4-6"></path><path d="M6 21h12"></path></svg>
-            <span>Monitor</span>
-          </a>
-          <a class="fpw-app-link<cfif topNavActive EQ 'weather'> is-active</cfif>" href="#topNavBasePath#/app/weather.cfm"<cfif topNavActive EQ 'weather'> aria-current="page"</cfif>>
-            <svg class="fpw-subnav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 18h9a4 4 0 0 0 .5-8 6 6 0 0 0-11-1.7A5 5 0 0 0 8 18z"></path><path d="M8 7V4"></path></svg>
-            <span>Weather</span>
-          </a>
-          <a class="fpw-app-link<cfif topNavActive EQ 'fuel'> is-active</cfif>" href="#topNavBasePath#/boat-fuel-calculator/"<cfif topNavActive EQ 'fuel'> aria-current="page"</cfif>>
-            <svg class="fpw-subnav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20V4h9v16"></path><path d="M8 8h3"></path><path d="M14 9h2.5L19 12v6a2 2 0 0 0 4 0v-4"></path></svg>
-            <span>Fuel Calculator</span>
-          </a>
-          <cfif structKeyExists(topNavHelpSections, topNavHelpPage)>
-            <a class="fpw-app-link fpw-context-help" href="#topNavBasePath#/app/user-manual.cfm###topNavHelpSections[topNavHelpPage]#">
-              #renderFpwNavIcon("help", "fpw-subnav-icon")#<span>Help for this page</span>
+          <cfloop array="#topNavMenu.workspace#" index="topNavWorkspaceItem">
+            <cfif structKeyExists(topNavWorkspaceItem, "visible") AND NOT topNavWorkspaceItem.visible><cfcontinue></cfif>
+            <a class="fpw-app-link<cfif structKeyExists(topNavWorkspaceItem, 'cssClass')> #topNavWorkspaceItem.cssClass#</cfif><cfif topNavWorkspaceItem.active> is-active</cfif>" href="#topNavWorkspaceItem.href#"<cfif topNavWorkspaceItem.active> aria-current="page"</cfif>>
+              #renderFpwActionIcon(topNavWorkspaceItem.icon, "fpw-subnav-icon")#<span>#encodeForHTML(topNavWorkspaceItem.label)#</span>
             </a>
-          </cfif>
+          </cfloop>
         </div>
       </nav>
     </cfif>
   </header>
 
 
-  <script>
-    (function () {
-      var shell = document.querySelector("[data-fpw-nav]");
-      if (!shell || shell.getAttribute("data-fpw-nav-bound") === "true") return;
-      shell.setAttribute("data-fpw-nav-bound", "true");
-      var menuButton = shell.querySelector("[data-fpw-mobile-toggle]");
-      var closeButton = shell.querySelector("[data-fpw-mobile-close]");
-      var backdrop = shell.querySelector("[data-fpw-mobile-backdrop]");
-      var navMenu = shell.querySelector("[data-fpw-nav-menu]");
-      var dropdowns = Array.prototype.slice.call(shell.querySelectorAll("[data-fpw-dropdown]"));
-      var logoutLinks = shell.querySelectorAll("[data-fpw-member-logout]");
-      var trackedNavLinks = shell.querySelectorAll("[data-fpw-nav-track]");
-      var mobileQuery = window.matchMedia("(max-width: 1040px)");
-      var previousBodyOverflow = "";
-      var bodyLocked = false;
-      var inertElements = [];
-      var measureFrame = 0;
-
-      function isMobileNav() { return mobileQuery.matches; }
-      function dropdownPanel(dropdown) { return dropdown.querySelector(".fpw-dropdown-menu"); }
-      function measureMenu(dropdown) {
-        var panel = dropdownPanel(dropdown);
-        if (!panel || panel.hidden || isMobileNav()) return;
-        panel.style.setProperty("--fpw-menu-shift", "0px");
-        var bounds = panel.getBoundingClientRect();
-        var shift = Math.max(0, 16 - bounds.left) - Math.max(0, bounds.right - document.documentElement.clientWidth + 16);
-        panel.style.setProperty("--fpw-menu-shift", shift + "px");
-        var toggleBounds = dropdown.querySelector("[data-fpw-dropdown-toggle]").getBoundingClientRect();
-        panel.style.setProperty("--fpw-pointer-left", Math.max(18, Math.min(bounds.width - 18, toggleBounds.left + toggleBounds.width / 2 - bounds.left - shift)) + "px");
-        var scroll = panel.querySelector(".fpw-menu-scroll");
-        var style = window.getComputedStyle(panel);
-        var edges = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + 2;
-        if (scroll) scroll.style.maxHeight = Math.max(80, document.documentElement.clientHeight - bounds.top - edges - 16) + "px";
-      }
-      function scheduleMeasurements() {
-        if (measureFrame) return;
-        measureFrame = window.requestAnimationFrame(function () {
-          measureFrame = 0;
-          dropdowns.forEach(measureMenu);
-          document.documentElement.style.setProperty("--fpw-header-height", Math.ceil(shell.getBoundingClientRect().height) + "px");
-        });
-      }
-      function setDropdownOpen(dropdown, isOpen) {
-        var toggle = dropdown.querySelector("[data-fpw-dropdown-toggle]");
-        var panel = dropdownPanel(dropdown);
-        if (!toggle || !panel) return;
-        dropdown.classList.toggle("is-open", isOpen);
-        toggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
-        panel.hidden = !isOpen;
-        if (!isOpen) {
-          var scroll = panel.querySelector(".fpw-menu-scroll");
-          if (scroll) scroll.style.maxHeight = "";
-          panel.style.removeProperty("--fpw-menu-shift");
-        } else measureMenu(dropdown);
-      }
-      function closeDropdowns(except) {
-        dropdowns.forEach(function (dropdown) { if (dropdown !== except) setDropdownOpen(dropdown, false); });
-      }
-      function setBackgroundInert(isOpen) {
-        if (!isOpen) {
-          inertElements.forEach(function (item) { item.element.inert = item.inert; });
-          inertElements = [];
-          return;
-        }
-        // Inert sibling branches up to body, including the header outside the modal drawer.
-        var branch = navMenu;
-        while (branch && branch !== document.body) {
-          Array.prototype.forEach.call(branch.parentElement.children, function (element) {
-            if (element === branch || element === backdrop || /^(SCRIPT|STYLE|LINK)$/.test(element.tagName)) return;
-            inertElements.push({ element: element, inert: element.inert });
-            element.inert = true;
-          });
-          branch = branch.parentElement;
-        }
-      }
-      function setMenuOpen(isOpen, restoreFocus) {
-        isOpen = !!isOpen && isMobileNav();
-        var wasOpen = shell.classList.contains("is-menu-open");
-        shell.classList.toggle("is-menu-open", isOpen);
-        menuButton.setAttribute("aria-expanded", isOpen ? "true" : "false");
-        menuButton.setAttribute("aria-label", isOpen ? "Close menu" : "Open menu");
-        backdrop.hidden = !isOpen;
-        if (isOpen && !wasOpen) {
-          previousBodyOverflow = document.body.style.overflow;
-          bodyLocked = true;
-          document.body.style.overflow = "hidden";
-          document.body.classList.add("fpw-nav-open");
-          navMenu.setAttribute("role", "dialog");
-          navMenu.setAttribute("aria-modal", "true");
-          navMenu.setAttribute("aria-label", "Site navigation");
-          navMenu.removeAttribute("aria-hidden");
-          closeButton.focus();
-          setBackgroundInert(true);
-        } else if (!isOpen) {
-          setBackgroundInert(false);
-          if (bodyLocked) {
-            document.body.style.overflow = previousBodyOverflow;
-            document.body.classList.remove("fpw-nav-open");
-            bodyLocked = false;
-          }
-          navMenu.removeAttribute("role");
-          navMenu.removeAttribute("aria-modal");
-          navMenu.removeAttribute("aria-label");
-          if (isMobileNav()) navMenu.setAttribute("aria-hidden", "true");
-          else navMenu.removeAttribute("aria-hidden");
-          closeDropdowns();
-          if (wasOpen && restoreFocus !== false) {
-            var returnTarget = isMobileNav() ? menuButton : shell.querySelector(".fpw-brand");
-            if (returnTarget) returnTarget.focus({ preventScroll: true });
-          }
-        }
-      }
-      function redirectAfterLogout() {
-        if (window.AppAuth && typeof window.AppAuth.redirectToLogin === "function") {
-          window.AppAuth.redirectToLogin();
-        } else {
-          window.location.href = "#JSStringFormat(topNavBasePath)#/index.cfm";
-        }
-      }
-
-      function postLogout() {
-        if (window.Api && typeof window.Api.logout === "function") {
-          return window.Api.logout();
-        }
-        if (window.fetch) {
-          return window.fetch("#JSStringFormat(topNavBasePath)#/api/v1/auth.cfc?method=handle", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            credentials: "same-origin",
-            body: JSON.stringify({ action: "logout" })
-          });
-        }
-        return Promise.reject(new Error("Logout endpoint is not available."));
-      }
-
-      function runLogout(event) {
-        event.preventDefault();
-        setMenuOpen(false);
-        postLogout()
-          .catch(function (err) {
-            console.error("Logout failed:", err);
-          })
-          .finally(redirectAfterLogout);
-      }
-
-      function trackPublicNavClick(link) {
-        var eventName = link ? link.getAttribute("data-fpw-nav-track") : "";
-        if (!eventName) {
-          return;
-        }
-
-        try {
-          var fields = {
-            source_page: window.location.pathname || "",
-            nav_location: link.getAttribute("data-fpw-nav-track-location") || "",
-            menu_group: link.getAttribute("data-fpw-nav-track-menu-group") || "",
-            label: link.getAttribute("data-fpw-nav-track-label") || "",
-            destination_key: link.getAttribute("data-fpw-nav-track-destination-key") || "",
-            auth_state: link.getAttribute("data-fpw-nav-track-auth-state") || ""
-          };
-
-          if (window.FPWAnalytics && typeof window.FPWAnalytics.track === "function") {
-            window.FPWAnalytics.track(eventName, fields);
-          } else if (typeof window.gtag === "function") {
-            window.gtag("event", eventName, fields);
-          } else if (Array.isArray(window.dataLayer)) {
-            fields.event = eventName;
-            window.dataLayer.push(fields);
-          }
-        } catch (error) {}
-      }
-
-
-      menuButton.addEventListener("click", function () { setMenuOpen(!shell.classList.contains("is-menu-open")); });
-      closeButton.addEventListener("click", function () { setMenuOpen(false); });
-      backdrop.addEventListener("click", function () { setMenuOpen(false); });
-      dropdowns.forEach(function (dropdown) {
-        var toggle = dropdown.querySelector("[data-fpw-dropdown-toggle]");
-        var panel = dropdownPanel(dropdown);
-        toggle.addEventListener("click", function (event) {
-          event.preventDefault();
-          var opening = !dropdown.classList.contains("is-open");
-          closeDropdowns(dropdown);
-          setDropdownOpen(dropdown, opening);
-        });
-        dropdown.addEventListener("keydown", function (event) {
-          var items = Array.prototype.slice.call(panel.querySelectorAll("a[href], button:not([disabled])"));
-          var index = items.indexOf(document.activeElement);
-          var next = -1;
-          if (event.key === "ArrowDown") next = (index + 1) % items.length;
-          if (event.key === "ArrowUp") next = index <= 0 ? items.length - 1 : index - 1;
-          if (event.key === "Home") next = 0;
-          if (event.key === "End") next = items.length - 1;
-          if (next < 0 || !items.length) return;
-          event.preventDefault();
-          closeDropdowns(dropdown);
-          setDropdownOpen(dropdown, true);
-          items[next].focus();
-        });
-        dropdown.addEventListener("focusout", function () {
-          window.setTimeout(function () {
-            if (!isMobileNav() && !dropdown.contains(document.activeElement)) setDropdownOpen(dropdown, false);
-          }, 0);
-        });
-      });
-      Array.prototype.forEach.call(navMenu.querySelectorAll("a"), function (link) {
-        link.addEventListener("click", function () {
-          if (isMobileNav()) setMenuOpen(false);
-          else closeDropdowns();
-        });
-      });
-      Array.prototype.forEach.call(logoutLinks, function (link) { link.addEventListener("click", runLogout); });
-      Array.prototype.forEach.call(trackedNavLinks, function (link) {
-        link.addEventListener("click", function () { trackPublicNavClick(link); });
-      });
-      document.addEventListener("click", function (event) {
-        if (!shell.contains(event.target)) {
-          if (shell.classList.contains("is-menu-open")) setMenuOpen(false);
-          else closeDropdowns();
-        } else if (!event.target.closest("[data-fpw-dropdown]")) closeDropdowns();
-      });
-      document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape") {
-          if (shell.classList.contains("is-menu-open")) {
-            event.preventDefault(); setMenuOpen(false); return;
-          }
-          var open = dropdowns.filter(function (dropdown) { return dropdown.classList.contains("is-open"); })[0];
-          if (open) {
-            event.preventDefault(); setDropdownOpen(open, false);
-            open.querySelector("[data-fpw-dropdown-toggle]").focus();
-          }
-        }
-        if (event.key === "Tab" && shell.classList.contains("is-menu-open")) {
-          var focusable = Array.prototype.slice.call(navMenu.querySelectorAll('a[href], button:not([disabled]), [tabindex="0"]')).filter(function (element) { return element.getClientRects().length && !element.closest("[hidden]"); });
-          var first = focusable[0]; var last = focusable[focusable.length - 1];
-          if (event.shiftKey && (document.activeElement === first || !navMenu.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && (document.activeElement === last || !navMenu.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
-        }
-      });
-      function updateCompactHeader() {
-        // Hysteresis avoids toggling as the sticky header changes height near the threshold.
-        var compact = shell.classList.contains("is-compact");
-        var next = compact ? window.scrollY > 40 : window.scrollY > 120;
-        // Keep modal scroll locks stable without interrupting native anchor scrolling.
-        if (document.querySelector("dialog[open]") || shell.classList.contains("is-menu-open")) return;
-        if (compact !== next) shell.classList.toggle("is-compact", next);
-        scheduleMeasurements();
-      }
-      function syncActionOrder() {
-        var pricing = shell.querySelector(".fpw-pricing-link");
-        var signup = shell.querySelector(".fpw-nav-actions > .fpw-cta-primary");
-        if (!pricing || !signup) return;
-        // Move the existing nodes so keyboard and reading order match each visual layout.
-        if (isMobileNav()) pricing.parentElement.insertBefore(signup, pricing);
-        else if (shell.querySelector(".fpw-home-wordmark")) {
-          var login = shell.querySelector(".fpw-login-link");
-          signup.parentElement.insertBefore(login, signup);
-          signup.parentElement.insertBefore(pricing, login);
-        } else signup.parentElement.insertBefore(pricing, signup);
-      }
-      function handleBreakpoint() { setMenuOpen(false); syncActionOrder(); scheduleMeasurements(); }
-      if (mobileQuery.addEventListener) mobileQuery.addEventListener("change", handleBreakpoint);
-      else mobileQuery.addListener(handleBreakpoint);
-      window.addEventListener("resize", scheduleMeasurements);
-      window.addEventListener("scroll", updateCompactHeader, { passive: true });
-      if (window.ResizeObserver) new ResizeObserver(scheduleMeasurements).observe(shell);
-      syncActionOrder();
-      setMenuOpen(false, false);
-      updateCompactHeader();
-    })();
-  </script>
+  <script src="#topNavBasePath#/assets/js/top-nav.js?v=20261128-navigation"
+          data-fpw-base="#encodeForHTMLAttribute(topNavBasePath)#"
+          data-fpw-mobile-placement="#encodeForHTMLAttribute(serializeJSON(topNavMenu.guestPlacement.mobile))#"
+          data-fpw-home-placement="#encodeForHTMLAttribute(serializeJSON(topNavMenu.guestPlacement.desktopHome))#"
+          data-fpw-inner-placement="#encodeForHTMLAttribute(serializeJSON(topNavMenu.guestPlacement.desktopInner))#"></script>
 
   <script>
     window.FPW_BASE = "#JSStringFormat(topNavBasePath)#";

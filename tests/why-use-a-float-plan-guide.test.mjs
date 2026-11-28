@@ -421,7 +421,7 @@ test("page CSS, print behavior, reduced motion, analytics, routes, and sitemap r
   assert.match(guideScript, /window\.print\(\)/);
   assert.match(guideScript, /window\.addEventListener\("afterprint", clearChecklistPrintMode\)/);
 
-  assert.match(topNav, /href="#topNavBasePath#\/why-use-a-float-plan\/"/);
+  assert.match(topNav, /id="why", label="Why Use a Float Plan", href=topNavBasePath & "\/why-use-a-float-plan\/"/);
   assert.match(topNav, /"pattern" = "\/why-use-a-float-plan", "active" = "resources-why-float-plan"/);
   assert.match(webConfig, /\^why-use-a-float-plan\\\.cfm\$/);
   assert.match(webConfig, /\^why-use-a-float-plan\$/);

@@ -43,16 +43,6 @@ body.fpw-home-page {
   overflow-x: clip;
 }
 
-@media (min-width: 1051px) {
-  .fpw-home-page .fpw-site-header:not(.fpw-site-header--logged-in) .fpw-primary-nav {
-    margin-left: auto;
-  }
-
-  .fpw-home-page .fpw-site-header:not(.fpw-site-header--logged-in) .fpw-nav-actions {
-    margin-left: 0;
-  }
-}
-
 .fpw-landing-page {
   min-height: 100vh;
   background: #fff;
@@ -126,13 +116,6 @@ body.fpw-home-page {
   display: block;
 }
 
-.fpw-site-header {
-  position: relative;
-  z-index: 10;
-  background: rgba(3, 16, 38, .98);
-  border-bottom: 1px solid rgba(255, 255, 255, .12);
-}
-
 .fpw-nav {
   height: 72px;
   display: flex;
@@ -153,29 +136,17 @@ body.fpw-home-page {
   display: block;
 }
 
-.fpw-nav-links,
-.fpw-nav-actions {
+.fpw-nav-links {
   display: flex;
   align-items: center;
   gap: 28px;
 }
 
-.fpw-nav-links a,
-.fpw-login-link {
+.fpw-nav-links a {
   color: rgba(255, 255, 255, .96);
   font-size: 15px;
   font-weight: 780;
   white-space: nowrap;
-}
-
-.fpw-login-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
-  border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .06);
 }
 
 .fpw-header-cta {
@@ -1565,8 +1536,6 @@ body.fpw-home-page {
 @media (max-width: 720px) {
   .fpw-container { width: min(100% - 28px, var(--fpw-container)); }
   .fpw-nav { height: auto; padding: 14px 0; }
-  .fpw-nav-actions { gap: 12px; }
-  .fpw-login-link { display: none; }
   .fpw-logo-wrap img { width: 150px; }
   .fpw-header-cta { padding-inline: 14px; font-size: 12px; }
 
