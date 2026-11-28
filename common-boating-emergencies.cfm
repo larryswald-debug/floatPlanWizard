@@ -160,8 +160,9 @@ fpwEmergencyCtaSignedIn = fpwEmergencyCtaUserId GT 0;
   <cfinclude template="includes/analytics_ga4.cfm">
   <cfinclude template="includes/analytics_clarity.cfm">
   <cfinclude template="includes/trustedsite.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-emergency-body">
+<body class="fpw-public-light fpw-emergency-body">
 <a class="fpw-emergency-skip-link" href="#main-content">Skip to guide content</a>
 <cfinclude template="includes/top_nav.cfm">
 
@@ -1393,7 +1394,7 @@ fpwEmergencyCtaSignedIn = fpwEmergencyCtaUserId GT 0;
   </div>
 </main>
 
-<cfinclude template="includes/footer.cfm">
+<cfinclude template="includes/public_footer.cfm">
 <script src="<cfoutput>#fpwEmergencyBasePath#</cfoutput>/assets/js/common-boating-emergencies.js?v=20260824-individual-card-pdfs"></script>
 </body>
 </html>

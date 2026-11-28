@@ -318,13 +318,13 @@ test("homepage founder story and schema link to the full About story", () => {
   );
 });
 
-test("shared footer exposes a crawlable About link and modern page variant", () => {
-  const footer = read("includes/footer.cfm");
+test("the public About page uses the shared footer with a crawlable About link", () => {
+  const footer = read("includes/public_footer.cfm");
   const aboutLink = anchorByText(footer, "About FPW");
 
   assert.notEqual(aboutLink, "");
   assert.equal(parseAttributes(aboutLink).href.endsWith("/about"), true);
-  assert.match(footer, /footerModernPagePaths\s*=\s*["'][^"']*\/about\.cfm/);
+  assert.match(read("about.cfm"), /<cfinclude template="includes\/public_footer\.cfm">/);
 });
 
 test("IIS rules normalize both alternate About URLs to one loop-safe clean route", () => {

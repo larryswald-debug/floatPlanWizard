@@ -72,8 +72,9 @@
       font-size: 14px;
     }
   </style>
+  <link rel="stylesheet" media="screen" href="assets/css/fpw-public-light.css">
 </head>
-<body>
+<body class="fpw-public-light">
   <main class="page">
     <section class="panel" aria-labelledby="email-preferences-title">
       <p class="brand">FloatPlanWizard.com</p>

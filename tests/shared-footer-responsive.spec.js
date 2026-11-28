@@ -38,8 +38,8 @@ async function loadPage(page, path) {
 async function footerMetrics(page) {
   return page.evaluate(() => {
     const footer = document.querySelector(".fpw-site-footer");
-    const shell = document.querySelector(".fpw-footer-shell");
-    const grid = document.querySelector(".fpw-footer-grid");
+    const shell = footer.querySelector(".fpw-footer__wrap");
+    const grid = footer.querySelector(".fpw-footer__nav");
     const footerRect = footer.getBoundingClientRect();
     const shellRect = shell.getBoundingClientRect();
     const columns = Array.from(grid.children).map((element) => {
@@ -96,27 +96,27 @@ test("1024px shared-footer regression keeps every column inside the page", async
   await page.setViewportSize({ width: 1024, height: 900 });
   await loadPage(page, "/solo-boating-safety-guide/");
   const metrics = await expectFooterContained(page, 1024);
-  expect(metrics.distinctColumnLefts).toBe(2);
+  expect(metrics.distinctColumnLefts).toBe(3);
   expect(failures).toEqual([]);
 });
 
-test("intermediate widths use the contained two-column footer contract", async ({ page }) => {
+test("the public footer follows its responsive column breakpoints", async ({ page }) => {
   const failures = collectRuntimeFailures(page);
-  for (const width of [861, 900, 950, 1024, 1050, 1100]) {
+  for (const [width, columns] of [[320, 1], [350, 1], [351, 2], [680, 2], [681, 3], [1090, 3], [1091, 6]]) {
     await page.setViewportSize({ width, height: 900 });
     await loadPage(page, "/solo-boating-safety-guide/");
     const metrics = await expectFooterContained(page, width);
-    expect(metrics.distinctColumnLefts, `${width}px`).toBe(2);
+    expect(metrics.distinctColumnLefts, `${width}px`).toBe(columns);
   }
   expect(failures).toEqual([]);
 });
 
-test("mobile footer remains one column with visible keyboard focus", async ({ page }) => {
+test("390px footer uses two columns with visible keyboard focus", async ({ page }) => {
   const failures = collectRuntimeFailures(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await loadPage(page, "/solo-boating-safety-guide/");
   const metrics = await expectFooterContained(page, 390);
-  expect(metrics.distinctColumnLefts).toBe(1);
+  expect(metrics.distinctColumnLefts).toBe(2);
 
   const firstLink = page.locator(".fpw-site-footer a[href]").first();
   await firstLink.focus();
@@ -134,12 +134,14 @@ test("mobile footer remains one column with visible keyboard focus", async ({ pa
   expect(failures).toEqual([]);
 });
 
-test("desktop footer preserves four columns", async ({ page }) => {
+test("desktop footer shows six groups in the approved order", async ({ page }) => {
   const failures = collectRuntimeFailures(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadPage(page, "/solo-boating-safety-guide/");
   const metrics = await expectFooterContained(page, 1440);
-  expect(metrics.distinctColumnLefts).toBe(4);
+  expect(metrics.distinctColumnLefts).toBe(6);
+  await expect(page.locator(".fpw-footer__group h2")).toHaveText(["Plan", "Safety", "Great Loop", "Account", "Help", "Legal"]);
+  await expect(page.locator(".fpw-footer__nav a")).toHaveCount(23);
   expect(metrics.distinctRows).toBe(1);
   expect(failures).toEqual([]);
 });

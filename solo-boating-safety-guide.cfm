@@ -170,8 +170,9 @@ fpwCtaConfig = {
   <cfinclude template="includes/analytics_ga4.cfm">
   <cfinclude template="includes/analytics_clarity.cfm">
   <cfinclude template="includes/trustedsite.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-solo-body">
+<body class="fpw-public-light fpw-solo-body">
 <cfinclude template="includes/top_nav.cfm">
 
 <main class="fpw-solo-page" id="main-content">
@@ -1061,7 +1062,7 @@ fpwCtaConfig = {
   </div>
 </main>
 
-<cfinclude template="includes/footer.cfm">
+<cfinclude template="includes/public_footer.cfm">
 <script src="<cfoutput>#fpwSoloBasePath#</cfoutput>/assets/js/fpw-action-cta.js?v=20260804-pilot"></script>
 <script src="<cfoutput>#fpwSoloBasePath#</cfoutput>/assets/js/solo-boating-safety-guide.js?v=20260813-ebook-downloads"></script>
 </body>

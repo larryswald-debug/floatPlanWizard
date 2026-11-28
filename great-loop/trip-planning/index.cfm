@@ -198,8 +198,9 @@ fpwCtaConfig = {
   <cfinclude template="../../includes/analytics_clarity.cfm">
   <cfinclude template="../../includes/trustedsite.cfm">
 <cfinclude template="../../includes/analytics_posthog.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-overdue-body">
+<body class="fpw-public-light fpw-overdue-body">
 <cfinclude template="../../includes/top_nav.cfm">
 
 <main class="fpw-overdue-page" id="main-content">
@@ -449,7 +450,7 @@ fpwCtaConfig = {
   </div>
 </main>
 
-<cfinclude template="../../includes/footer.cfm">
+<cfinclude template="../../includes/public_footer.cfm">
 <script src="<cfoutput>#fpwLoopPlanningBasePath#</cfoutput>/assets/js/fpw-action-cta.js?v=20261001-unified-auth"></script>
 </body>
 </html>

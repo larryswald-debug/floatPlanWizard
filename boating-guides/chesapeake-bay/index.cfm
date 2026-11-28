@@ -133,8 +133,9 @@ fpwChesapeakePlannerDestination = fpwChesapeakeBasePath & (fpwChesapeakeUserId G
   <cfinclude template="../../includes/analytics_clarity.cfm">
   <cfinclude template="../../includes/trustedsite.cfm">
 <cfinclude template="../../includes/analytics_posthog.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-overdue-body fpw-chesapeake-body">
+<body class="fpw-public-light fpw-overdue-body fpw-chesapeake-body">
 <cfinclude template="../../includes/top_nav.cfm">
 <main class="fpw-overdue-page fpw-chesapeake-page" id="main-content">
   <div class="fpw-overdue-shell">
@@ -347,7 +348,7 @@ fpwChesapeakePlannerDestination = fpwChesapeakeBasePath & (fpwChesapeakeUserId G
     </article>
   </div>
 </main>
-<cfinclude template="../../includes/footer.cfm">
+<cfinclude template="../../includes/public_footer.cfm">
 <script src="<cfoutput>#fpwChesapeakeBasePath#</cfoutput>/assets/js/fpw-action-cta.js?v=20261001-unified-auth"></script>
 <script>
 (function () {

@@ -12,8 +12,9 @@
   <title>FloatPlanWizard User Manual</title>
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/user-manual.css?v=20261028-help-anchors">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-manual-body">
+<body class="fpw-public-light fpw-manual-body">
 <a class="fpw-manual-skip" href="#manualMain">Skip to manual</a>
 <cfset request.fpwTopNavActive = "help">
 <cfinclude template="../includes/top_nav.cfm">
@@ -574,7 +575,7 @@
     </div>
   </div>
 </main>
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 <cfinclude template="../includes/footer_scripts.cfm">
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/user-manual.js?v=20261028-help-anchors" defer></script>
 </body>

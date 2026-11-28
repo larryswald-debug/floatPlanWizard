@@ -169,8 +169,9 @@ fpwFloatPlanJsonLdText = replace(serializeJSON(fpwFloatPlanJsonLd), "</", "<\/",
   <cfinclude template="includes/analytics_ga4.cfm">
   <cfinclude template="includes/analytics_clarity.cfm">
   <cfinclude template="includes/trustedsite.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-float-guide-body" id="top">
+<body class="fpw-public-light fpw-float-guide-body" id="top">
 <a class="fpw-float-guide-skip-link" href="#main-content">Skip to guide content</a>
 <cfinclude template="includes/top_nav.cfm">
 
@@ -582,7 +583,7 @@ fpwFloatPlanJsonLdText = replace(serializeJSON(fpwFloatPlanJsonLd), "</", "<\/",
   </div>
 </main>
 
-<cfinclude template="includes/footer.cfm">
+<cfinclude template="includes/public_footer.cfm">
 <cfoutput><script src="#fpwFloatPlanBasePath#/assets/js/float-plan-guide.js?v=20260830-pillar-v1" defer></script></cfoutput>
 </body>
 </html>

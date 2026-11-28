@@ -41,8 +41,9 @@ if (structKeyExists(url, "authIntent") AND isSimpleValue(url.authIntent)) {
 
     <cfinclude template="../includes/header_styles.cfm">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/auth-pages.css?v=20260825-planning-first-copy">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="auth-page-body fpw-public-form-page fpw-signup-page">
+<body class="fpw-public-light auth-page-body fpw-public-form-page fpw-signup-page">
 
 <section class="fpw-public-form-shell fpw-signup-shell">
     <div class="fpw-public-form-card fpw-signup-card">

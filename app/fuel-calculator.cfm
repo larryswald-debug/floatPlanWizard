@@ -373,8 +373,9 @@ fuelCalcCreditModelEnabled = (
       .promo-strip-copy { white-space: normal; }
     }
   </style>
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fuelcalc-page">
+<body class="fpw-public-light fuelcalc-page">
   <cfif fuelCalcShowMemberNav>
     <cfset request.fpwTopNavActive = "fuel">
     <cfinclude template="../includes/top_nav.cfm">
@@ -548,7 +549,7 @@ fuelCalcCreditModelEnabled = (
     </div>
   </main>
 
-  <cfinclude template="../includes/footer.cfm">
+  <cfinclude template="../includes/public_footer.cfm">
 
   <script>
     (function () {

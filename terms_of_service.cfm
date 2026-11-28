@@ -289,8 +289,9 @@
   }
 }
 </style>
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
   </head>
-<body class="fpw-legal-page">
+<body class="fpw-public-light fpw-legal-page">
 <cfinclude template="includes/top_nav.cfm">
 
 <header class="fpw-legal-hero">
@@ -1016,7 +1017,7 @@
 </div>
 </main>
 
-<cfinclude template="includes/footer.cfm">
+<cfinclude template="includes/public_footer.cfm">
 <cfinclude template="includes/footer_scripts.cfm">
 </body>
 </html>

@@ -28,11 +28,6 @@ homeOutings = [
   {image="sandbar", title="Sandbar & day trips", desktop="Let someone ashore follow your route and progress while you enjoy the day.", mobile="Keep someone ashore informed while you enjoy the day."},
   {image="coastal-cruising", title="Weekend & coastal cruising", desktop="Keep your plan and check-ins shared for longer outings and coastal exploring.", mobile="Share your plan and check-ins for longer outings."}
 ];
-homeGuides = [
-  {image="chesapeake-bay", title="Chesapeake Bay", first="Plan a memorable trip on one of", second="America’s great boating waters.", path="/boating-guides/chesapeake-bay/"},
-  {image="great-loop", title="The Great Loop", first="Prepare and share your plan for", second="this iconic boating adventure.", path="/great-loop/trip-planning/"},
-  {image="bahamas", title="The Bahamas", first="Plan your route, share your", second="progress and enjoy island boating.", path="/boating-guides/bahamas/"}
-];
 </cfscript>
 <cfoutput>
 <main class="home-main" id="fpwConversionLanding">
@@ -153,16 +148,39 @@ homeGuides = [
     </div>
   </section>
 
-  <section class="home-guides" id="fpwHomeGuides" aria-labelledby="fpwHomeGuidesTitle">
-    <div class="home-frame">
-      <h2 id="fpwHomeGuidesTitle">Plan your next day on <br class="home-mobile">the water.</h2>
-      <div class="home-guide-list"><cfloop array="#homeGuides#" item="homeGuide">
-        <a href="#landingBasePath##homeGuide.path#">
-          #fpwHomePicture("photos", homeGuide.image)#
-          <div><h3>#encodeForHTML(homeGuide.title)#</h3><p>#encodeForHTML(homeGuide.first)# <br class="home-mobile">#encodeForHTML(homeGuide.second)#</p></div>
-          #fpwHomePicture("icons", "guide-arrow")#
-        </a>
-      </cfloop></div>
+  <section class="fpw-home-guides" id="fpwHomeGuides" aria-labelledby="fpwHomeGuidesTitle">
+    <div class="fpw-container">
+      <div class="fpw-home-discovery-heading">
+        <p class="fpw-home-discovery-eyebrow">Explore the Waterways</p>
+        <h2 id="fpwHomeGuidesTitle">Plan Your Next Boating Adventure</h2>
+        <p class="fpw-home-discovery-intro">Discover cruising destinations, detailed itineraries, route timing, fuel planning, and float plan guidance for popular waterways. Get inspired, plan with confidence, and make the most of your time on the water.</p>
+      </div>
+      <div class="fpw-home-guide-grid">
+        <article class="fpw-home-guide-card" aria-labelledby="fpwHomeChesapeakeTitle">
+          <img class="fpw-home-guide-photo" src="#landingBasePath#/assets/images/home/chesapeake-bay-guide.webp" width="739" height="419" alt="Illustrative scene of a lighthouse and sailboat at sunset" loading="lazy" decoding="async">
+          <div class="fpw-home-guide-copy">
+            <h3 id="fpwHomeChesapeakeTitle">Chesapeake Bay Cruising Guide</h3>
+            <p>Explore destinations, illustrative itineraries, fuel estimates, and travel-time planning for a Chesapeake Bay cruise.</p>
+            <a class="fpw-btn fpw-btn-primary" href="#landingBasePath#/boating-guides/chesapeake-bay/">Explore Chesapeake <span aria-hidden="true">&rarr;</span></a>
+          </div>
+        </article>
+        <article class="fpw-home-guide-card" aria-labelledby="fpwHomeGreatLoopTitle">
+          <img class="fpw-home-guide-photo" src="#landingBasePath#/assets/images/home/great-loop-guide.webp" width="732" height="419" alt="Illustrative scene of a cruising boat on a tree-lined waterway" loading="lazy" decoding="async">
+          <div class="fpw-home-guide-copy">
+            <h3 id="fpwHomeGreatLoopTitle">Great Loop Planning Guide</h3>
+            <p>Plan Great Loop legs with mileage, locks, bridges, fuel, and timing references, then review your route in FPW.</p>
+            <a class="fpw-btn fpw-btn-primary" href="#landingBasePath#/great-loop/trip-planning/">Explore the Great Loop <span aria-hidden="true">&rarr;</span></a>
+          </div>
+        </article>
+        <article class="fpw-home-guide-card" aria-labelledby="fpwHomeBahamasTitle">
+          <img class="fpw-home-guide-photo" src="#landingBasePath#/assets/images/boating-guides/cruising-guides/04-bahamas-card.jpg" width="479" height="206" alt="Cruising yacht in turquoise Bahamas waters" loading="lazy" decoding="async">
+          <div class="fpw-home-guide-copy">
+            <h3 id="fpwHomeBahamasTitle">Bahamas Cruising Guide</h3>
+            <p>Plan Gulf Stream crossings, island stops, fuel, weather windows, and Bahamas cruising routes.</p>
+            <a class="fpw-btn fpw-btn-primary" href="#landingBasePath#/boating-guides/bahamas/">Explore the Bahamas <span aria-hidden="true">&rarr;</span></a>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 
@@ -206,15 +224,4 @@ homeGuides = [
     </div>
   </section>
 </main>
-<footer class="home-footer">
-  <div class="home-frame">
-    <a class="home-footer-brand" href="#landingBasePath#/" aria-label="FloatPlanWizard home">#fpwHomePicture("icons", "wordmark-footer")#</a>
-    <nav aria-label="Footer"><span class="home-footer-link-row"><a href="#homePlannerUrl#">Plan</a><a href="#landingBasePath#/boating-guides/">Explore</a><a href="#landingBasePath#/help/">Help</a><a href="#landingBasePath#/about">About</a></span><span class="home-footer-link-row"><a href="#landingBasePath#/privacy_policy.cfm">Privacy</a><a href="#landingBasePath#/terms_of_service.cfm">Terms</a></span></nav>
-    <div class="home-footer-notes" id="fpwFooterEmergencyNotice">
-      <p>Independent boating trip-planning service. Not affiliated with the U.S. Coast Guard.</p>
-      <p><span class="home-desktop">Tracking depends on mobile connectivity. Location accuracy, timing and notices may be delayed. Always use safe boating practices.</span><span class="home-mobile">Tracking depends on permissions and connectivity. Positions may be delayed.</span></p>
-      <p class="home-copyright home-mobile">© 2026 FloatPlanWizard</p>
-    </div>
-  </div>
-</footer>
 </cfoutput>

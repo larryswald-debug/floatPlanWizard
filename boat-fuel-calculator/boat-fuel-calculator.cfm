@@ -1693,8 +1693,9 @@ fpwCtaConfig = {
 <link rel="stylesheet" href="../assets/css/fpw-action-cta.css?v=20260804-pilot">
 <cfinclude template="../includes/analytics_ga4.cfm">
 <cfinclude template="../includes/trustedsite.cfm">
+  <link rel="stylesheet" media="screen" href="../assets/css/fpw-public-light.css">
 </head>
-<body class="fuelcalc-page">
+<body class="fpw-public-light fuelcalc-page">
 <cfset request.fpwTopNavActive = "fuel">
 <cfinclude template="../includes/top_nav.cfm">
   <main class="fpw-fuel-page fuelcalc-main">
@@ -2312,7 +2313,7 @@ fpwCtaConfig = {
 
   </main>
 
-  <cfinclude template="../includes/footer.cfm">
+  <cfinclude template="../includes/public_footer.cfm">
   <script src="../assets/js/fpw-action-cta.js?v=20260804-pilot"></script>
 
   <script>

@@ -8,7 +8,7 @@ const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 const read = (relativePath) => readFileSync(path.join(repositoryRoot, relativePath), "utf8");
 const topNav = read("includes/top_nav.cfm");
 const topNavCss = read("assets/css/top-nav.css");
-const footer = read("includes/footer.cfm");
+const footer = read("includes/public_footer.cfm");
 const homepage = read("partials/fpw-conversion-landing.cfm");
 const homepageCss = read("assets/css/fpw-conversion-landing.css");
 const webConfig = read("web.config");
@@ -142,10 +142,8 @@ test("footer groups the live Boating Safety destinations without changing the ho
   assert.equal(count(footer, /common-boating-emergencies\//g), 1);
   assert.match(
     footer,
-    /<nav class="fpw-footer-col fpw-footer-plan"[\s\S]*?<a href="#footerBasePath#\/solo-boating-safety-guide\/">Boating Safety<\/a>[\s\S]*?<a href="#footerBasePath#\/solo-boating-safety-guide\/">Solo Boating Safety Guide<\/a>[\s\S]*?<a href="#footerBasePath#\/common-boating-emergencies\/">Common Boating Emergencies<\/a>[\s\S]*?<a href="#footerBasePath#\/shore-contact-overdue-boater\/">Shore Contact \/ Overdue Boater Guide<\/a>/
+    /<section class="fpw-footer__group" aria-labelledby="fpw-footer-safety"[\s\S]*?<a href="#footerBasePath#\/solo-boating-safety-guide\/">Boating Safety<\/a>[\s\S]*?<a href="#footerBasePath#\/solo-boating-safety-guide\/">Solo Boating Safety Guide<\/a>[\s\S]*?<a href="#footerBasePath#\/common-boating-emergencies\/">Common Boating Emergencies<\/a>[\s\S]*?<a href="#footerBasePath#\/shore-contact-overdue-boater\/">Shore Contact \/ Overdue Boater Guide<\/a>/
   );
-  assert.match(footer, /\.fpw-footer-plan-links \{[\s\S]*?grid-template-rows: repeat\(7, max-content\);/);
-  assert.match(footer, /@media \(max-width: 768px\) \{[\s\S]*?\.fpw-footer-plan-links,[\s\S]*?\.fpw-footer-account-links/);
   assert.equal(count(homepage, /shore-contact-overdue-boater\//g), 1);
   assert.match(homepage, /fpw-audience-safety-note[\s\S]*?Read the Shore Contact Guide/);
   assert.match(homepageCss, /\.fpw-audience-safety-note__link/);

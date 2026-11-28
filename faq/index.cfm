@@ -1429,8 +1429,9 @@ fpwFaqJsonLdText = replace(serializeJSON(fpwFaqSchema), "</", "<\/", "all");
       }
     }
   </style>
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body id="top" class="fpw-faq-body">
+<body id="top" class="fpw-public-light fpw-faq-body">
 <cfinclude template="../includes/top_nav.cfm">
 
 <main class="fpw-faq-page">
@@ -1550,6 +1551,6 @@ fpwFaqJsonLdText = replace(serializeJSON(fpwFaqSchema), "</", "<\/", "all");
   })();
 </script>
 
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 </body>
 </html>

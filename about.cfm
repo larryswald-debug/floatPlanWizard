@@ -108,9 +108,10 @@ fpwAboutIsLoggedIn = fpwAboutUserId GT 0;
   <link rel="stylesheet" href="<cfoutput>#fpwAboutBasePath#</cfoutput>/assets/css/fpw-conversion-landing.css?v=20260801-origin-story-v2">
   <link rel="stylesheet" href="<cfoutput>#fpwAboutBasePath#</cfoutput>/assets/css/top-nav.css?v=20261028-approved-navigation">
   <link rel="stylesheet" href="<cfoutput>#fpwAboutBasePath#</cfoutput>/assets/css/about.css?v=20260801-about-page-v3">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
 
-<body id="top" class="fpw-about-page">
+<body id="top" class="fpw-public-light fpw-about-page">
 <cfinclude template="includes/prelaunch_top_nav.cfm">
 
 <svg class="fpw-about-symbols" aria-hidden="true" focusable="false">
@@ -347,6 +348,6 @@ fpwAboutIsLoggedIn = fpwAboutUserId GT 0;
   </section>
 </main>
 
-<cfinclude template="includes/footer.cfm">
+<cfinclude template="includes/public_footer.cfm">
 </body>
 </html>

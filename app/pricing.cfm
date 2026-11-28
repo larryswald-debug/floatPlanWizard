@@ -36,11 +36,9 @@
   <cfinclude template="../includes/fpw_base_path.cfm">
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/pricing.css?v=20260703-pricing-hero-pad">
-  <style>
-    /* Footer variant is selected in ../includes/footer.cfm. */
-  </style>
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-pricing-page-body">
+<body class="fpw-public-light fpw-pricing-page-body">
 
 <cfinclude template="../includes/prelaunch_top_nav.cfm">
 
@@ -434,7 +432,7 @@
 </main>
 </cfif>
 
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 
 <cfinclude template="../includes/footer_scripts.cfm">
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/pricing.js?v=20260721-phase3-cutover"></script>

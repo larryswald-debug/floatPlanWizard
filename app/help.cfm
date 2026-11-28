@@ -22,8 +22,9 @@
   <cfinclude template="../includes/fpw_base_path.cfm">
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/help.css?v=20261028-help-anchors">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-help-body">
+<body class="fpw-public-light fpw-help-body">
 
 <cfinclude template="../includes/prelaunch_top_nav.cfm">
 
@@ -470,7 +471,7 @@
   </div>
 </main>
 
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 <cfinclude template="../includes/footer_scripts.cfm">
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/help.js?v=20261028-help-anchors"></script>
 

@@ -1,0 +1,501 @@
+/* Public presentation templates opt in on their body. Print and member layouts
+   continue to use their own stylesheets. Fonts are the homepage's local files. */
+@font-face { font-family: "FPW Open Sans"; src: url("../fonts/homepage/OpenSans-Regular.woff") format("woff"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "FPW Open Sans"; src: url("../fonts/homepage/OpenSans-Semibold.woff") format("woff"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "FPW Open Sans"; src: url("../fonts/homepage/OpenSans-Bold.woff") format("woff"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "FPW Open Sans"; src: url("../fonts/homepage/OpenSans-ExtraBold.woff") format("woff"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "FPW Open Sans"; src: url("../fonts/homepage/OpenSans-Italic.woff") format("woff"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "FPW Open Sans"; src: url("../fonts/homepage/OpenSans-BoldItalic.woff") format("woff"); font-style: italic; font-weight: 700; font-display: swap; }
+
+body.fpw-public-light {
+  --public-type: "FPW Open Sans", sans-serif;
+  --public-ink: #080e23;
+  --public-navy: #072c3f;
+  --public-copy: #293f4a;
+  --public-muted: #475e69;
+  --public-link: #00636b;
+  --public-hover: #00474e;
+  --public-paper: #fff;
+  --public-wash: #f5f7f7;
+  --public-tint: #e8f3f2;
+  --public-line: #cbd6d7;
+  --public-control: #758990;
+  --public-button: linear-gradient(175deg, #007b80, #00666d);
+  --public-shadow: 0 3px 12px rgb(7 44 63 / 8%);
+  --public-warning: #774100;
+  --public-danger: #8b292b;
+  color-scheme: light;
+  accent-color: var(--public-link);
+  background: var(--public-wash);
+  color: var(--public-ink);
+  font-family: var(--public-type);
+}
+
+body.fpw-public-light :is(main, .sample-shell, .fpw-auth-shell, .fpw-public-form-shell) {
+  font-family: var(--public-type);
+}
+body.fpw-public-light :is(main, .sample-shell) :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--public-heading, var(--public-ink));
+  font-family: var(--public-type);
+  letter-spacing: -.035em;
+  text-shadow: none;
+}
+body.fpw-public-light :is(main, .sample-shell) :is(p, li, dt, dd, label, legend, figcaption, small, th, td, caption) {
+  color: var(--public-reading, var(--public-copy));
+}
+body.fpw-public-light :is(main, .sample-shell, .fpw-auth-shell, .fpw-auth-modal) a {
+  color: var(--public-anchor, var(--public-link));
+}
+body.fpw-public-light :is(main, .sample-shell, .fpw-auth-shell) a:hover {
+  text-decoration: underline;
+  text-underline-offset: .17em;
+}
+body.fpw-public-light :is(main, .fpw-public-form-shell, .fpw-auth-modal) :is(button, input, select, textarea) { font-family: inherit; }
+body.fpw-public-light :is(main, .fpw-auth-modal) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), select, textarea) {
+  background-color: var(--public-paper);
+  color: var(--public-ink);
+  border-color: var(--public-control);
+}
+body.fpw-public-light :is(input, textarea)::placeholder { color: var(--public-muted); opacity: 1; }
+body.fpw-public-light :is(main, .sample-shell, .fpw-auth-shell, .fpw-auth-modal)
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid #006b74;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+body.fpw-public-light :is(main, .sample-shell) :is(table, caption) { border-color: var(--public-line); }
+body.fpw-public-light :is(main, .sample-shell) :is(th, td) { border-color: var(--public-line); }
+body.fpw-public-light main thead th { background: #e8eeee; color: var(--public-navy); }
+body.fpw-public-light main :is(code, pre) { color: #173847; }
+body.fpw-public-light .fpw-site-header.fpw-nav-v2 .fpw-nav-shell { background-color: var(--public-navy); }
+
+/* Public sign-in prompts opened from a guide retain their existing actions. */
+body.fpw-public-light .fpw-auth-modal { background: white; color: var(--public-ink); border-color: var(--public-line); }
+body.fpw-public-light .fpw-auth-modal p { color: var(--public-copy); }
+body.fpw-public-light .fpw-auth-modal__close { color: var(--public-navy); }
+body.fpw-public-light .fpw-auth-modal__alert { color: var(--public-danger); background: #fff0ee; border-color: #d6aaa5; }
+
+
+/* Bind each template's existing color tokens to the public palette. */
+body.fpw-public-light.fpw-overdue-body {
+  --fpw-overdue-bg: var(--public-wash);
+  --fpw-overdue-panel: var(--public-paper);
+  --fpw-overdue-panel-soft: var(--public-paper);
+  --fpw-overdue-text: var(--public-ink);
+  --fpw-overdue-muted: var(--public-copy);
+  --fpw-overdue-line: var(--public-line);
+  --fpw-overdue-cyan: var(--public-link);
+  --fpw-overdue-amber: var(--public-warning);
+}
+body.fpw-public-light.fpw-emergency-body {
+  --fpw-emergency-bg: var(--public-wash);
+  --fpw-emergency-panel: var(--public-paper);
+  --fpw-emergency-panel-soft: var(--public-wash);
+  --fpw-emergency-line: var(--public-line);
+  --fpw-emergency-text: var(--public-ink);
+  --fpw-emergency-muted: var(--public-copy);
+  --fpw-emergency-cyan: var(--public-link);
+  --fpw-emergency-blue: var(--public-link);
+  --fpw-emergency-amber: var(--public-warning);
+  --fpw-emergency-red: var(--public-danger);
+  --fpw-emergency-green: var(--public-link);
+}
+body.fpw-public-light.fpw-solo-body {
+  --fpw-solo-bg: var(--public-wash);
+  --fpw-solo-panel: var(--public-paper);
+  --fpw-solo-panel-soft: var(--public-wash);
+  --fpw-solo-line: var(--public-line);
+  --fpw-solo-text: var(--public-ink);
+  --fpw-solo-muted: var(--public-copy);
+  --fpw-solo-cyan: var(--public-link);
+  --fpw-solo-amber: var(--public-warning);
+}
+body.fpw-public-light.fpw-help-body {
+  --fpw-help-bg: var(--public-wash);
+  --fpw-help-bg-soft: var(--public-paper);
+  --fpw-help-panel: var(--public-paper);
+  --fpw-help-panel-soft: var(--public-wash);
+  --fpw-help-border: var(--public-line);
+  --fpw-help-border-strong: var(--public-control);
+  --fpw-help-text: var(--public-ink);
+  --fpw-help-muted: var(--public-copy);
+  --fpw-help-cyan: var(--public-link);
+  --fpw-help-blue: var(--public-link);
+  --fpw-help-amber: var(--public-warning);
+  --fpw-help-green: var(--public-link);
+  --fpw-help-pink: var(--public-danger);
+}
+body.fpw-public-light.fpw-faq-body {
+  --fpw-faq-bg: var(--public-wash);
+  --fpw-faq-bg-2: var(--public-paper);
+  --fpw-faq-panel: var(--public-paper);
+  --fpw-faq-panel-strong: var(--public-paper);
+  --fpw-faq-line: var(--public-line);
+  --fpw-faq-line-strong: var(--public-control);
+  --fpw-faq-text: var(--public-ink);
+  --fpw-faq-muted: var(--public-copy);
+  --fpw-faq-soft: var(--public-muted);
+  --fpw-faq-cyan: var(--public-link);
+  --fpw-faq-blue: var(--public-link);
+}
+body.fpw-public-light.fpw-how-body {
+  --fpw-how-bg: var(--public-wash);
+  --fpw-how-bg-2: var(--public-paper);
+  --fpw-how-card: var(--public-paper);
+  --fpw-how-card-strong: var(--public-paper);
+  --fpw-how-line: var(--public-line);
+  --fpw-how-line-strong: var(--public-control);
+  --fpw-how-text: var(--public-ink);
+  --fpw-how-muted: var(--public-copy);
+  --fpw-how-soft: var(--public-muted);
+  --fpw-how-cyan: var(--public-link);
+  --fpw-how-blue: var(--public-link);
+}
+body.fpw-public-light.fpw-about-page {
+  --fpw-about-blue: var(--public-link);
+  --fpw-about-cyan: var(--public-link);
+  --fpw-about-ink: var(--public-ink);
+  --fpw-about-copy: var(--public-copy);
+  --fpw-about-line: var(--public-line);
+  --fpw-about-pale: var(--public-wash);
+}
+body.fpw-public-light .fpw-pricing-page {
+  --fpw-pricing-bg: var(--public-wash);
+  --fpw-pricing-bg-2: var(--public-paper);
+  --fpw-pricing-card: var(--public-paper);
+  --fpw-pricing-card-2: var(--public-wash);
+  --fpw-pricing-border: var(--public-line);
+  --fpw-pricing-text: var(--public-ink);
+  --fpw-pricing-muted: var(--public-copy);
+  --fpw-pricing-blue: var(--public-link);
+  --fpw-pricing-blue-2: var(--public-link);
+  --fpw-pricing-cyan: var(--public-link);
+  --fpw-pricing-shadow: var(--public-shadow);
+  --fpw-pricing-shadow-soft: var(--public-shadow);
+}
+body.fpw-public-light .boat-cost {
+  --bc-bg: var(--public-wash);
+  --bc-panel: var(--public-paper);
+  --bc-line: var(--public-line);
+  --bc-text: var(--public-ink);
+  --bc-muted: var(--public-copy);
+  --bc-accent: var(--public-link);
+}
+body.fpw-public-light.fuelcalc-page {
+  --fuel-bg: var(--public-wash);
+  --fuel-panel: var(--public-paper);
+  --fuel-panel-strong: var(--public-paper);
+  --fuel-line: var(--public-line);
+  --fuel-line-strong: var(--public-control);
+  --fuel-text: var(--public-ink);
+  --fuel-muted: var(--public-copy);
+  --fuel-soft: var(--public-muted);
+  --fuel-cyan: var(--public-link);
+  --fuel-blue: var(--public-link);
+}
+body.fpw-public-light .sample-shell, body.fpw-public-light.fpw-loop-page {
+  --fpw-bg: var(--public-wash);
+  --fpw-panel: var(--public-paper);
+  --fpw-panel2: var(--public-wash);
+  --fpw-card: var(--public-paper);
+  --fpw-card-2: var(--public-wash);
+  --fpw-border: var(--public-line);
+  --fpw-border-strong: var(--public-control);
+  --fpw-line: var(--public-line);
+  --fpw-text: var(--public-ink);
+  --fpw-muted: var(--public-muted);
+  --fpw-soft: var(--public-copy);
+  --fpw-accent: var(--public-link);
+  --fpw-cyan: var(--public-link);
+  --fpw-blue: var(--public-link);
+  --fpw-warn: var(--public-warning);
+  --fpw-danger: var(--public-danger);
+  --fpw-good: var(--public-link);
+  --fpw-shadow: var(--public-shadow);
+}
+body.fpw-public-light .bh-page {
+  --bh-ink: var(--public-ink);
+  --bh-muted: var(--public-copy);
+  --bh-line: var(--public-line);
+  --bh-soft: var(--public-paper);
+  --bh-accent: var(--public-link);
+}
+
+/* Page surfaces. Photographic heroes and interactive maps keep their imagery. */
+body.fpw-public-light :is(
+  .fpw-anchorage-page, .fpw-bridge-page, .fpw-lock-library-page, .fpw-ports-page,
+  .fpw-cruising-index, .fpw-overdue-page, .fpw-solo-page, .fpw-emergency-page,
+  .fpw-help, .fpw-manual, .fpw-float-guide-page, .fpw-pricing-page,
+  .fpw-how-page, .fpw-faq-page, .fpw-press-main, .fpw-legal-main, .fuelcalc-main
+) { background: var(--public-wash); color: var(--public-ink); }
+body.fpw-public-light :is(.fpw-cruising-index-intro, .pricing-hero, .fpw-legal-hero,
+  .fpw-about-hero, .fpw-about-platform, .fpw-about-mission, .fpw-about-final,
+  .fpw-about-original, .fpw-faq-section-header, .fpw-guide-section-nav, .fpw-lock-library-hero) {
+  background: var(--public-paper); color: var(--public-ink);
+}
+body.fpw-public-light :is(.fpw-about-platform, .fpw-about-original, .fpw-about-founder, .fpw-about-mission) {
+  background: var(--public-wash);
+}
+body.fpw-public-light :is(.fpw-about-hero, .fpw-about-final, .fpw-help-hero, .fpw-how-page, .fpw-fuel-page)::before,
+body.fpw-public-light .fpw-about-hero::after { background-image: none; box-shadow: none; }
+body.fpw-public-light :is(.fpw-help-directory, .fpw-cruising-featured, .fpw-manual-chapter,
+  .fpw-legal-card, .fpw-pricing-page .pricing-container, .fpw-loop-guide > section) {
+  margin-block-start: clamp(1.5rem, 3vw, 3rem);
+}
+
+/* Cards, reading panels and table-of-contents rails. Keep their grids and breakpoints. */
+body.fpw-public-light :is(
+  .fpw-anchorage-panel, .fpw-anchorage-stats > div, .fpw-anchorage-result-card, .fpw-anchorage-safety,
+  .fpw-bridge-stat, .fpw-bridge-panel, .fpw-bridge-cta, .fpw-bridge-browse-card,
+  .fpw-bridge-card, .fpw-bridge-detail-card, .fpw-bridge-guide-card,
+  .fpw-lock-panel, .fpw-lock-stats > div, .fpw-lock-result-card, .fpw-lock-featured-card,
+  .fpw-lock-waterway-card, .fpw-lock-detail-trip-cta, .fpw-lock-continue-planning,
+  .fpw-ports-panel, .fpw-ports-stats > div, .fpw-ports-result-card, .fpw-ports-safety,
+  .fpw-ports-image-modal__dialog, .fpw-lock-image-modal__dialog,
+  .fpw-cruising-card, .fpw-overdue-hero:not(.fpw-chesapeake-hero), .fpw-overdue-toc, .fpw-overdue-content > section,
+  .fpw-solo-hero, .fpw-solo-ebook, .fpw-solo-toc, .fpw-solo-content, .fpw-solo-checklist-section,
+  .fpw-emergency-hero, .fpw-emergency-evidence, .fpw-emergency-toc, .fpw-emergency-rail, .fpw-emergency-content,
+  .fpw-float-guide-quick-answer, .fpw-float-guide-toc, .fpw-float-guide-content, .fpw-float-guide-sources,
+  .fpw-help-search, .fpw-help-toc__panel, .fpw-help-card, .fpw-help-empty, .fpw-help-topic,
+  .fpw-manual-hero, .fpw-manual-toc, .fpw-manual-chapter, .fpw-manual-empty,
+  .fpw-faq-hero, .fpw-faq-trust-card, .fpw-faq-section, .fpw-faq-category-nav, .fpw-faq-bottom-cta,
+  .fpw-trip-preview, .fpw-step-card, .fpw-timeline-card, .fpw-benefit-card, .fpw-faq-list, .fpw-how-final-cta,
+  .fpw-press-hero, .fpw-press-card, .fpw-press-release-card, .fpw-press-contact-card, .fpw-press-release-shell,
+  .fpw-about-route-card, .fpw-about-experience-card, .fpw-about-step-grid li, .fpw-about-feature-grid article,
+  .fpw-about-principle-grid article, .fpw-about-founder-card, .fpw-legal-card, .pricing-card,
+  .fpw-why-card, .fpw-fuel-calculator-panel, .fpw-result-card, .fpw-info-card, .fpw-guide-section, .fpw-fuel-cta,
+  .bc-panel, .bc-education section, .fuelcalc-main .wrap, .fuelcalc-main .card,
+  .fpw-action-cta, .bh-panel, .bh-shell > .bh-conversion, .sample-panel, .sample-topbar
+) {
+  background: var(--public-paper);
+  border-color: var(--public-line);
+  border-radius: 14px;
+  color: var(--public-copy);
+  box-shadow: var(--public-shadow);
+}
+body.fpw-public-light :is(
+  .fpw-ports-fact-grid div, .fpw-ports-service-grid div, .fpw-ports-fact-list div, .fpw-ports-related-assets article,
+  .fpw-bridge-detail-grid > div, .fpw-lock-quick-grid div, .fpw-anchorage-related a, .fpw-lock-state-links a,
+  .fpw-overdue-risk-grid section, .fpw-solo-readiness-grid > section, .fpw-solo-checklist-grid > section,
+  .fpw-emergency-pace-grid > section, .fpw-emergency-checklist-grid > section, .fpw-emergency-faq-list > section,
+  .fpw-emergency-card > section, .fpw-emergency-fuel-dock-experience, .fpw-emergency-fuel-dock-panel,
+  .fpw-emergency-table-region, .fpw-help-grid article, .fpw-help-status-list div, .fpw-help-faq details,
+  .fpw-manual-search, .fpw-trip-details__times, .fpw-trip-details__row, .fpw-faq-row, .fpw-press-fact,
+  .fpw-press-asset, .fpw-press-quote, .fpw-guide-card, .fpw-step-list > li, .fpw-example-leg, .fpw-guide-faq details,
+  .fpw-about-route-list li, .fpw-about-experience-card__item, .fpw-lock-guides a, .fpw-lock-guides header,
+  .bh-region-links a, .bh-nav a, .bh-timeline li, .bh-figure, .bh-map, .bh-page table,
+  .sample-kpi, .sample-card, .sample-table, .sample-event
+) { background: var(--public-wash); border-color: var(--public-line); color: var(--public-copy); }
+body.fpw-public-light :is(
+  .fpw-anchorage-note, .fpw-bridge-disclaimer, .fpw-ports-note, .fpw-lock-safety-note,
+  .fpw-press-notice, .fpw-press-safety, .fpw-help-callout-tip, .fpw-help-callout-example,
+  .fpw-manual blockquote, .fpw-overdue-principle, .fpw-overdue-source-note, .fpw-about-emphasis,
+  .fpw-solo-callout, .fpw-solo-content blockquote, .fpw-guide-callout, .fpw-guide-note,
+  .fpw-fuel-note, .fuelcalc-main .msg.info, .fpw-legal-notice, .fpw-privacy-note, .fpw-login-note,
+  .fpw-anchorage-badge, .fpw-bridge-badge, .fpw-ports-badge, .fpw-status-pill, .bh-region.is-selected
+) { background: var(--public-tint); border-color: #acccca; color: #16474a; }
+body.fpw-public-light :is(
+  .fpw-anchorage-warning, .fpw-ports-warning, .fpw-bridge-warning, .fpw-overdue-emergency,
+  .fpw-help-callout-safety, .fpw-reserve-callout, .fpw-emergency-disclaimer, .fpw-emergency-fuel-dock-reminder,
+  .fpw-solo-callout--weather, .fpw-solo-callout--overboard, .fpw-action-cta__unavailable, .bc-warning,
+  .bc-notice, .bh-note, .bh-timeline .bh-flex, .fpw-legal-warning, .msg.warn
+) {
+  --public-reading: #613b0f; background: #fff7e9; border-color: #d5b784; color: var(--public-warning);
+}
+body.fpw-public-light :is(.bc-errors, .fpw-emergency-danger, .fpw-emergency-danger-inline,
+  .fpw-emergency-script--mayday, .fpw-float-guide-danger-note, .is-error) {
+  --public-reading: #722730; color: var(--public-danger); border-color: #d8aaa9;
+}
+body.fpw-public-light :is(.bc-errors, .fpw-emergency-danger, .fpw-emergency-danger-inline, .fpw-emergency-script--mayday) { background: #fff0ee; }
+
+/* Public controls. Preserve selected, disabled and validation states. */
+body.fpw-public-light :is(
+  .fpw-ports-btn, .fpw-anchorage-btn, .fpw-bridge-btn, .fpw-lock-btn, .fpw-faq-button,
+  .fpw-ghost-button, .fpw-press-button, .fpw-btn--secondary, .fpw-secondary-cta, .loop-secondary,
+  .fpw-ports-view-toggle, .fpw-anchorage-view-toggle, .fpw-lock-view-toggle button,
+  .fpw-emergency-secondary-action, .fpw-manual-actions a, .boat-cost button, .pricing-btn-outline,
+  .fpw-ports-image-modal__close, .fpw-lock-image-modal__close
+) { background: var(--public-paper); color: var(--public-link); border-color: var(--public-control); box-shadow: none; }
+body.fpw-public-light :is(
+  .fpw-ports-btn--primary, .fpw-anchorage-btn--primary, .fpw-bridge-btn--primary, .fpw-lock-btn--primary,
+  .fpw-cta-primary, .fpw-btn--primary, .fpw-faq-button--primary, .fpw-help-search button,
+  .fpw-fuel-cta__button, .boat-cost .bc-primary, .bc-education button, a.bc-cta-button,
+  .fpw-press-button-primary, .pricing-btn-primary, .pricing-card-free .pricing-btn-outline,
+  .fpw-float-guide-button--primary, .fpw-solo-ebook-download--primary, .cbe-card-download,
+  .fpw-auth-submit, .fpw-signup-submit, .fpw-contact-submit, .fpw-auth-modal__continue,
+  .fpw-ports-view-toggle button.is-active, .fpw-anchorage-view-toggle button.is-active,
+  .fpw-lock-view-toggle button.is-active, .fuelcalc-main .calc-actions button.primary
+) {
+  --public-heading: white; --public-reading: white; --public-anchor: white;
+  background: var(--public-button); color: white; border-color: #00666d; box-shadow: none;
+}
+body.fpw-public-light :is(.fpw-anchorage-btn--primary, .fpw-bridge-btn--primary, .fpw-lock-btn--primary,
+  .fpw-ports-btn--primary, .fpw-cta-primary, .pricing-btn-primary, .fpw-auth-submit, .fpw-signup-submit,
+  .fpw-contact-submit, .bc-primary):hover { background: var(--public-hover); color: white; }
+body.fpw-public-light :is(.fpw-ports-view-toggle, .fpw-anchorage-view-toggle) button:not(.is-active) { color: var(--public-copy); }
+body.fpw-public-light :is(.bh-region-links, .bh-nav, .fpw-guide-section-links, .fpw-faq-category-nav) a:is(:hover, :focus-visible, [aria-current], .is-active),
+body.fpw-public-light .fpw-lock-waterway-card:is(:hover, .is-active) {
+  background: var(--public-tint); color: var(--public-link); border-color: var(--public-link);
+}
+body.fpw-public-light :is(.fpw-anchorage-field, .fpw-ports-field, .fpw-bridge-field, .fpw-lock-field,
+  .fpw-field, .fuelcalc-main .field, .fpw-input-wrap, .boat-cost) :is(input:not([type="checkbox"], [type="radio"]), select, textarea, option) {
+  color: var(--public-ink); background: white; border-color: var(--public-control);
+}
+body.fpw-public-light :is(.fpw-anchorage-field, .fpw-ports-field, .fpw-bridge-field, .fpw-lock-field, .fpw-ports-check,
+  .fpw-anchorage-check, .fpw-anchorage-breadcrumbs, .fpw-ports-breadcrumbs, .fpw-lock-breadcrumbs, .fpw-bridge-breadcrumbs) { color: var(--public-muted); }
+
+/* Library metadata and route facts are shared by list, category and detail views. */
+body.fpw-public-light :is(.fpw-ports-page, .fpw-anchorage-page, .fpw-bridge-page, .fpw-lock-library-page)
+  :is(strong, dt, dd, label, summary, .value) { color: var(--public-ink); }
+body.fpw-public-light :is(.fpw-ports-stats, .fpw-anchorage-stats, .fpw-lock-stats, .fpw-bridge-stats,
+  .fpw-lock-quick-grid, .fpw-ports-fact-grid, .fpw-anchorage-hero, .fpw-lock-result-card) span { color: var(--public-copy); }
+body.fpw-public-light :is(.fpw-ports-eyebrow, .fpw-anchorage-eyebrow, .fpw-bridge-eyebrow, .fpw-lock-eyebrow,
+  .fpw-cruising-eyebrow, .fpw-overdue-eyebrow, .fpw-about-eyebrow, .fpw-help-kicker, .fpw-legal-kicker,
+  .fpw-faq-eyebrow, .loop-eyebrow, .fpw-press-kicker, .fpw-lock-filter-status, .fpw-ports-filter-status,
+  .fpw-anchorage-filter-status, .fpw-bridge-filter-status) { color: var(--public-link); }
+body.fpw-public-light :is(.fpw-ports-btn, .fpw-anchorage-btn, .fpw-lock-btn, .fpw-bridge-btn) { text-shadow: none; }
+
+/* Guide photos retain the original responsive crops and contrast scrims. */
+body.fpw-public-light :is(.bh-guide-hero, .fpw-chesapeake-hero, .fuel-compact-hero,
+  .fpw-float-guide-hero, .fpw-float-guide-final-cta,
+  [aria-labelledby="fpw-loop-planning-title"] > .fpw-overdue-hero) {
+  --public-heading: white; --public-reading: #f0f6f8; --public-anchor: #b3efef;
+}
+body.fpw-public-light :is(.fpw-chesapeake-hero, .bh-guide-hero, .fuel-compact-hero) :is(.fpw-overdue-eyebrow, .bh-eyebrow) {
+  color: #ffe09a;
+}
+body.fpw-public-light .bh-guide-hero-inner { font-family: var(--public-type); }
+body.fpw-public-light .bh-page .bh-region-links a { color: var(--public-link); }
+body.fpw-public-light.bh-dark-guide .bh-page a:not(.fpw-cta):not(.fpw-secondary-cta):not(.bh-nav a):not(.bh-region-links a):not(.bh-breadcrumbs a) {
+  color: var(--public-link);
+}
+body.fpw-public-light .bh-page :is(caption, thead th, .bh-nav a:hover) { background: var(--public-tint); color: var(--public-navy); }
+body.fpw-public-light.bh-dark-guide :is(.bh-conversion, .bh-tool-cta) .fpw-cta-primary {
+  background: var(--public-button); color: white;
+}
+body.fpw-public-light :is(.fpw-cruising-icon, .fpw-guide-section-next) { color: var(--public-link); }
+body.fpw-public-light .fpw-emergency-script { background: var(--public-tint); }
+body.fpw-public-light .fpw-emergency-script--mayday { background: #fff0ee; }
+body.fpw-public-light .fpw-overdue-toc a, body.fpw-public-light .fpw-overdue-hero:not(.fpw-chesapeake-hero) + nav a { color: var(--public-link); }
+
+/* Public timeline shares its renderer with the member route generator. */
+body.fpw-public-light #loopCruiseTimeline {
+  --rg-bg: var(--public-wash); --rg-bg-2: white; --rg-panel: white; --rg-panel-2: var(--public-wash);
+  --rg-line: var(--public-line); --rg-line-strong: var(--public-control); --rg-text: var(--public-ink);
+  --rg-muted: var(--public-muted); --rg-soft: var(--public-copy); --rg-accent: var(--public-link);
+  color: var(--public-ink); background: white;
+}
+body.fpw-public-light #loopCruiseTimeline :is(.rg-section-title, .fpw-routegen__legname, .fpw-routegen__leglocks,
+  .fpw-routegen__legnm, .fpw-routegen__lockitemtitle, .fpw-routegen__lockchip strong, .text-light, .card) { color: var(--public-ink); }
+body.fpw-public-light #loopCruiseTimeline :is(.rg-leg-columns, .fpw-routegen__leglockpanel, .fpw-routegen__flag, .btn-secondary) {
+  background: var(--public-tint); color: var(--public-navy); border-color: var(--public-line);
+}
+body.fpw-public-light #loopCruiseTimeline .rg-timeline-shell { background: white; border-color: var(--public-line); }
+body.fpw-public-light .fpw-loop-guide .loop-secondary { background: var(--public-paper); color: var(--public-link); }
+body.fpw-public-light .fpw-loop-guide .fpw-cta-primary { color: white; }
+
+/* Public account-entry screens have their own illustrated panels and form footnotes. */
+body.fpw-public-light.auth-page-body {
+  --fpw-public-card: white; --fpw-public-card-2: var(--public-wash); --fpw-public-text: var(--public-ink);
+  --fpw-public-muted: var(--public-copy); --fpw-public-soft: var(--public-muted);
+  --fpw-public-blue: var(--public-link); --fpw-public-blue-dark: var(--public-hover);
+  --fpw-public-line: var(--public-line); --fpw-public-line-strong: var(--public-control);
+  background: var(--public-wash); color: var(--public-ink);
+}
+body.fpw-public-light.auth-page-body :is(.fpw-public-form-card, .fpw-auth-card, .fpw-auth-form-panel,
+  .fpw-public-form-content-panel, .fpw-signup-form-panel, .fpw-contact-form-panel) {
+  background: white; color: var(--public-ink); border-color: var(--public-line); box-shadow: var(--public-shadow);
+}
+body.fpw-public-light.auth-page-body :is(.fpw-contact-disclaimer, .fpw-auth-disclaimer, .fpw-signup-disclaimer,
+  .fpw-auth-footer, .fpw-contact-footer, .fpw-signup-footer) { background: var(--public-wash); color: var(--public-copy); border-color: var(--public-line); }
+body.fpw-public-light.auth-page-body :is(.fpw-contact-disclaimer, .fpw-auth-disclaimer, .fpw-signup-disclaimer,
+  .fpw-auth-form-panel, .fpw-login-note) :is(strong, label, h2) { color: var(--public-ink); }
+body.fpw-public-light.auth-page-body :is(.fpw-auth-form-header p, .fpw-auth-safe-note, .fpw-auth-disclaimer p,
+  .fpw-auth-form-panel .fpw-field-help, .fpw-login-note p) { color: var(--public-copy); }
+body.fpw-public-light.auth-page-body :is(.fpw-contact-form, .fpw-input-wrap) :is(input, select, textarea),
+body.fpw-public-light.auth-page-body .fpw-contact-form .fpw-input-wrap :is(input, textarea, select):focus {
+  background: white; color: var(--public-ink); border-color: var(--public-control);
+}
+body.fpw-public-light.auth-page-body .fpw-input-wrap input:-webkit-autofill {
+  -webkit-text-fill-color: var(--public-ink); box-shadow: 0 0 0 1000px white inset;
+}
+body.fpw-public-light.auth-page-body .fpw-input-wrap :is(input, textarea)::placeholder { color: var(--public-muted); }
+body.fpw-public-light.auth-page-body :is(.fpw-input-icon, .fpw-auth-user-icon, .fpw-signup-user-icon, .fpw-contact-icon) { color: var(--public-link); }
+body.fpw-public-light.auth-page-body :is(.fpw-auth-submit, .fpw-signup-submit, .fpw-contact-submit) {
+  color: white; background: var(--public-button); border-color: var(--public-link); box-shadow: none;
+}
+body.fpw-public-light.auth-page-body .alert-danger { color: var(--public-danger); background: #fff0ee; border-color: #d7aaa8; }
+body.fpw-public-light.auth-page-body .alert-warning { color: var(--public-warning); background: #fff5dd; border-color: #d8b87e; }
+body.fpw-public-light.auth-page-body .alert-success { color: #12513f; background: #e8f5ef; border-color: #adcebf; }
+
+/* Calculator results, editor controls and the static visitor samples. */
+body.fpw-public-light .fuelcalc-main {
+  --text: var(--public-ink); --muted: var(--public-copy); --soft: var(--public-muted);
+  --line: var(--public-line); --panel: white; --shadow: var(--public-shadow); --accent: var(--public-link);
+}
+body.fpw-public-light :is(.fpw-result-card .value, .fpw-faq-card summary, .fpw-guide-faq summary,
+  .fpw-dev-output summary, .fuelcalc-main .value) { color: var(--public-ink); }
+body.fpw-public-light :is(.fpw-faq-card details, .fpw-dev-output, .fpw-dev-output pre,
+  .fpw-example-math code, .fpw-formula-card code, .fpw-example-assumptions li, .fpw-fuel-data-table tr) {
+  color: var(--public-copy); background: var(--public-wash); border-color: var(--public-line);
+}
+body.fpw-public-light :is(.fpw-number-list__badge) { color: white; background: var(--public-link); }
+body.fpw-public-light .bc-eyebrow { color: var(--public-link) !important; }
+body.fpw-public-light .boat-cost :is(.bc-hero-value, .bc-price-value, .bc-live) { color: var(--public-link); }
+body.fpw-public-light .sample-shell :is(.sample-nav a, .sample-button, .sample-browser, .sample-sidebar) {
+  background: var(--public-paper); color: var(--public-link); border-color: var(--public-line); box-shadow: var(--public-shadow);
+}
+body.fpw-public-light .sample-shell :is(.sample-nav a[aria-current], .sample-button--bright) {
+  background: var(--public-button); color: white;
+}
+body.fpw-public-light .sample-status--blue { background: var(--public-tint); color: var(--public-navy); }
+
+/* Text nested in guide diagrams, finder results and legacy tool controls. */
+body.fpw-public-light :is(.fpw-about-route-card__head strong, .fpw-about-route-list strong,
+  .fpw-faq-trust-card strong, .fpw-press-fact strong, .fpw-help-callout strong, .fpw-help-status-list strong,
+  .fpw-help-faq summary, .loop-faq summary, .fpw-trip-details__times strong, .fpw-trip-details__row strong) { color: var(--public-ink); }
+body.fpw-public-light :is(.fpw-anchorage-related span, .fpw-bridge-detail-grid span, .fpw-lock-field > span,
+  .fpw-lock-related-resource__copy > span, .fpw-press-fact span, .fpw-help-status-list span,
+  .fpw-about-experience-card__result span, .fpw-trip-details__times span, .fpw-trip-details__row span, .fpw-menu-dot,
+  .fpw-field__unit, .fuelcalc-main .field-note, .fuelcalc-main .label, .fuelcalc-main .sub,
+  .fpw-auth-link-row > span) { color: var(--public-muted); }
+body.fpw-public-light :is(.fpw-lock-waterway-card em, .fpw-lock-related-resource__arrow,
+  .fpw-about-step-number, .fpw-faq-row .fpw-faq-icon, .fpw-overdue-breadcrumbs span,
+  .fpw-solo-breadcrumbs span, .fpw-emergency-breadcrumbs span, .fpw-float-guide-breadcrumbs span,
+  .fpw-auth-disclaimer > span) { color: var(--public-link); }
+body.fpw-public-light .fpw-about-centered-heading.fpw-about-centered-heading--light > p:last-child,
+body.fpw-public-light .fpw-about-final__inner > p.fpw-about-final__emphasis { color: var(--public-copy); }
+body.fpw-public-light .fpw-about-main .fpw-btn-primary,
+body.fpw-public-light .fpw-trip-details .fpw-trip-details__button {
+  background: var(--public-button); color: white; box-shadow: none;
+}
+body.fpw-public-light .fpw-trip-details .fpw-trip-details__button span { color: white; }
+body.fpw-public-light .fpw-about-actions .fpw-btn-secondary,
+body.fpw-public-light .loop-resources-list a,
+body.fpw-public-light.bh-dark-guide .bh-page .fpw-secondary-cta {
+  background: white; color: var(--public-link); border-color: var(--public-control);
+}
+body.fpw-public-light :is(.fpw-about-route-list li > span, .fpw-step-card__badge,
+  .fpw-signup-trust-strip > div > span, .fpw-cruising-category) {
+  background: var(--public-tint); color: var(--public-link); border-color: var(--public-line);
+}
+body.fpw-public-light .fpw-cruising-category .fpw-cruising-icon { color: var(--public-link); }
+body.fpw-public-light .fpw-cruising-category--active { background: var(--public-link); color: white; }
+body.fpw-public-light .fpw-cruising-category--active .fpw-cruising-icon { color: white; }
+body.fpw-public-light .fpw-cruising-featured-divider { background: var(--public-line); }
+body.fpw-public-light .fpw-overdue-emergency strong { color: var(--public-warning); }
+body.fpw-public-light .fpw-overdue-article[aria-labelledby="fpw-loop-planning-title"] > .fpw-overdue-hero { background: var(--public-navy); }
+body.fpw-public-light :is(.fpw-float-guide-flow__main, .fpw-float-guide-layers) li,
+body.fpw-public-light .fpw-float-guide-anatomy__center { --public-reading: white; --public-heading: white; color: white; }
+body.fpw-public-light :is(.fpw-emergency-print-button,  .fpw-solo-pdf-badge) { background: var(--public-link); color: white; }
+body.fpw-public-light :is(.fpw-emergency-related-inline, .fpw-emergency-related-guides, .fpw-emergency-card-download) {
+  background: var(--public-tint); color: var(--public-copy); border-color: var(--public-line);
+}
+body.fpw-public-light .fpw-emergency-card-download :is(strong, span) { color: var(--public-link); }
+body.fpw-public-light .sample-map-label { color: white; background: var(--public-navy); }
+body.fpw-public-light.fuelcalc-page .topbar { color: white; background: var(--public-navy); }
+body.fpw-public-light.fuelcalc-page .topbar :is(.brand-name, .brand-tag, .nav a, .btn-secondary) { color: white; }
+body.fpw-public-light .fuelcalc-main pre { background: var(--public-wash); color: var(--public-ink); }
+
+body.fpw-public-light .fpw-chesapeake-hero .fpw-overdue-breadcrumbs span { color: #dcecee; }
+body.fpw-public-light .fpw-emergency-pace-grid .fpw-emergency-pace-letter { background: var(--public-tint); }

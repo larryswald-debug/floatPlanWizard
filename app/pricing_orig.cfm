@@ -16,8 +16,9 @@
 
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/pricing.css?v=20260526-cache-bump">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body>
+<body class="fpw-public-light">
 
 <cfinclude template="../includes/prelaunch_top_nav.cfm">
 

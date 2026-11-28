@@ -443,7 +443,7 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
   </cfif>
   <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/top-nav.css?v=20261028-approved-navigation">
   <cfif request.fpwApprovedHomepage>
-    <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-homepage.css?v=20261125-header-wordmark">
+    <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-homepage.css?v=20261126-boating-adventure">
   </cfif>
   <style>
     .fpw-member-required-modal {
@@ -603,8 +603,11 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
 <cfinclude template="includes/analytics_clarity.cfm">
 <cfinclude template="includes/trustedsite.cfm">
 <cfinclude template="includes/analytics_posthog.cfm">
+  <cfif NOT request.fpwApprovedHomepage>
+    <link rel="stylesheet" media="screen" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-public-light.css">
+  </cfif>
 </head>
-<body id="top" class="fpw-home-page<cfif request.fpwApprovedHomepage> fpw-home-approved</cfif>">
+<body id="top" class="fpw-home-page<cfif request.fpwApprovedHomepage> fpw-home-approved<cfelse> fpw-public-light</cfif>">
 
 <cfinclude template="includes/prelaunch_top_nav.cfm">
 
@@ -634,8 +637,8 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
   <script src="<cfoutput>#landingBasePath#</cfoutput>/assets/js/app/pricing.js?v=20261125"></script>
 <cfelse>
   <cfinclude template="partials/fpw-conversion-landing.cfm">
-  <cfinclude template="includes/footer.cfm">
 </cfif>
+<cfinclude template="includes/public_footer.cfm">
 
   <script>
     (function () {

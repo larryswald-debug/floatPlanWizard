@@ -172,8 +172,9 @@ fpwCtaConfig = {
   <cfinclude template="includes/analytics_ga4.cfm">
   <cfinclude template="includes/analytics_clarity.cfm">
   <cfinclude template="includes/trustedsite.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-overdue-body">
+<body class="fpw-public-light fpw-overdue-body">
 <cfinclude template="includes/top_nav.cfm">
 
 <main class="fpw-overdue-page" id="main-content">
@@ -329,7 +330,7 @@ fpwCtaConfig = {
   </div>
 </main>
 
-<cfinclude template="includes/footer.cfm">
+<cfinclude template="includes/public_footer.cfm">
 <script src="<cfoutput>#fpwOverdueBasePath#</cfoutput>/assets/js/fpw-action-cta.js?v=20260804-pilot"></script>
 </body>
 </html>

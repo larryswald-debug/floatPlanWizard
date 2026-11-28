@@ -106,8 +106,9 @@ fpwGuidesJsonLdText = replace(serializeJSON(fpwGuidesJsonLd), "</", "<\/", "all"
   <cfinclude template="../includes/analytics_clarity.cfm">
   <cfinclude template="../includes/trustedsite.cfm">
 <cfinclude template="../includes/analytics_posthog.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-cruising-index-body">
+<body class="fpw-public-light fpw-cruising-index-body">
 <cfinclude template="../includes/top_nav.cfm">
 <main class="fpw-cruising-index" id="main-content">
   <div class="fpw-cruising-index-shell">
@@ -162,6 +163,6 @@ fpwGuidesJsonLdText = replace(serializeJSON(fpwGuidesJsonLd), "</", "<\/", "all"
     </section>
   </div>
 </main>
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 </body>
 </html>

@@ -121,8 +121,9 @@ if (loopAvailable) {
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/cruise-timeline.css?v=20261029-shared-timeline">
   <link rel="stylesheet" href="assets/css/cruise-timeline-page.css?v=20261029-shared-timeline">
   <cfinclude template="../includes/analytics_ga4.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-loop-page">
+<body class="fpw-public-light fpw-loop-page">
   <cfinclude template="../includes/top_nav.cfm">
   <cfset loopAuthState = topNavIsLoggedIn ? "signed_in" : "signed_out">
   <cfset loopStartUrl = topNavIsLoggedIn ? loopPlannerUrl : request.fpwBase & "/app/join.cfm">
@@ -289,7 +290,7 @@ if (loopAvailable) {
       <p class="lockEstimateNote" role="status">The Great Loop leg list is temporarily unavailable. Please try again later.</p>
     </cfif>
   </main>
-  <cfinclude template="../includes/footer.cfm">
+  <cfinclude template="../includes/public_footer.cfm">
 
   <cfif loopAvailable>
   <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/shared/fuel-math.js?v=20260815-reserve-mode"></script>

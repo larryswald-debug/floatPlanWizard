@@ -31,8 +31,9 @@ if (structKeyExists(url, "recoveryAction")) {
         <cfset structDelete(session, "authenticated")>
     </cfif>
 
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="auth-page-body fpw-public-form-page fpw-auth-page">
+<body class="fpw-public-light auth-page-body fpw-public-form-page fpw-auth-page">
 
 <section class="fpw-public-form-shell fpw-auth-shell fpw-login-shell">
     <div class="fpw-public-form-card fpw-auth-card fpw-login-card">

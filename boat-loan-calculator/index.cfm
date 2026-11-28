@@ -67,8 +67,9 @@ for (fpwCostUserKey in ["userId", "id", "USERID", "ID"]) {
   <script defer src="#encodeForHTMLAttribute(request.fpwBase)#/assets/js/boat-cost-ui.js?v=2"></script>
   <script defer src="#encodeForHTMLAttribute(request.fpwBase)#/assets/js/boat-cost-analytics.js?v=1"></script>
   </cfoutput>
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="boat-cost-page">
+<body class="fpw-public-light boat-cost-page">
 <cfinclude template="../includes/top_nav.cfm">
 <main class="fpw-container-wide">
   <section class="bc-hero bc-no-print" aria-labelledby="boat-cost-title">
@@ -138,6 +139,6 @@ for (fpwCostUserKey in ["userId", "id", "USERID", "ID"]) {
     </section>
   </div>
 </main>
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 </body>
 </html>

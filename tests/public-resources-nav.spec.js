@@ -277,7 +277,7 @@ test("guide analytics retain their exact one-event contracts and never control n
 
 test("footer links, corrected icons, and menu IDs remain valid", async ({ page }) => {
   await page.goto(baseUrl + "/index.cfm", { waitUntil: "domcontentloaded" });
-  const footer = page.locator(".fpw-footer-plan-links");
+  const footer = page.getByRole("region", { name: "Safety", exact: true });
   for (const [label, destination] of [
     ["Boating Safety", "/solo-boating-safety-guide/"], ["Solo Boating Safety Guide", "/solo-boating-safety-guide/"],
     ["Common Boating Emergencies", "/common-boating-emergencies/"],

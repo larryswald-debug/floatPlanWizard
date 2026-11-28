@@ -351,8 +351,9 @@ pageJsonLdText = replace(serializeJSON(schemaRoot), "</", "<\/", "all");
   <cfinclude template="../includes/analytics_clarity.cfm">
   <cfinclude template="../includes/trustedsite.cfm">
 <cfinclude template="../includes/analytics_posthog.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body id="top" class="fpw-ports-body">
+<body id="top" class="fpw-public-light fpw-ports-body">
 <cfinclude template="../includes/top_nav.cfm">
 
 <main class="fpw-ports-page">
@@ -564,7 +565,7 @@ pageJsonLdText = replace(serializeJSON(schemaRoot), "</", "<\/", "all");
   </cfif>
 </main>
 
-<cfinclude template="../includes/footer.cfm">
+<cfinclude template="../includes/public_footer.cfm">
 
 <cfif detailSuccess>
   <script id="fpwPortDetailData" type="application/json"><cfoutput>#serializeJSON(portItem)#</cfoutput></script>

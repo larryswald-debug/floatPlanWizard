@@ -54,8 +54,9 @@ lock scope="session" type="exclusive" timeout=5 {
 
     <cfinclude template="../includes/header_styles.cfm">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/auth-pages.css?v=20261013-help-support-v3">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="auth-page-body fpw-public-form-page fpw-contact-page">
+<body class="fpw-public-light auth-page-body fpw-public-form-page fpw-contact-page">
 
 <cfinclude template="../includes/top_nav.cfm">
 

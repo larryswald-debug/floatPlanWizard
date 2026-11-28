@@ -70,9 +70,10 @@ releaseSchemaJson = replace(serializeJSON(releaseSchema), "</", "<\/", "all");
 
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/press.css?v=20260815-membership-update">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
 
-<body class="fpw-press-body">
+<body class="fpw-public-light fpw-press-body">
   <cfinclude template="../includes/top_nav.cfm">
 
   <main class="fpw-press-main fpw-press-release">
@@ -193,6 +194,6 @@ releaseSchemaJson = replace(serializeJSON(releaseSchema), "</", "<\/", "all");
     </article>
   </main>
 
-  <cfinclude template="../includes/footer.cfm">
+  <cfinclude template="../includes/public_footer.cfm">
 </body>
 </html>

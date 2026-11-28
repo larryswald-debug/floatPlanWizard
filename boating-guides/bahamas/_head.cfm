@@ -63,8 +63,9 @@
 <cfinclude template="../../includes/analytics_clarity.cfm">
 <cfinclude template="../../includes/trustedsite.cfm">
 <cfinclude template="../../includes/analytics_posthog.cfm">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-overdue-body bh-dark-guide">
+<body class="fpw-public-light fpw-overdue-body bh-dark-guide">
 <cfinclude template="../../includes/top_nav.cfm">
 <main id="main-content" class="bh-page fpw-overdue-page">
 <div class="bh-shell fpw-overdue-content">

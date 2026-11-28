@@ -18,8 +18,9 @@ if (structKeyExists(url, "continuationToken") AND isSimpleValue(url.continuation
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/auth-pages.css?v=20260530-password-reset-launch">
+  <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="auth-page-body fpw-auth-page">
+<body class="fpw-public-light auth-page-body fpw-auth-page">
 
 <section class="fpw-auth-shell fpw-forgot-shell">
   <div class="fpw-auth-card fpw-forgot-card">
