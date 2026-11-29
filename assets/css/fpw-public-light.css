@@ -317,7 +317,7 @@ body.fpw-public-light :is(
 ) { background: var(--public-paper); color: var(--public-link); border-color: var(--public-control); box-shadow: none; }
 body.fpw-public-light :is(
   .fpw-ports-btn--primary, .fpw-anchorage-btn--primary, .fpw-bridge-btn--primary, .fpw-lock-btn--primary,
-  .fpw-cta-primary, .fpw-btn--primary, .fpw-faq-button--primary, .fpw-help-search button,
+  .fpw-cta-primary:where(:not(.fpw-site-header--public-primary *)), .fpw-btn--primary, .fpw-faq-button--primary, .fpw-help-search button,
   .fpw-fuel-cta__button, .boat-cost .bc-primary, .bc-education button, a.bc-cta-button,
   .fpw-press-button-primary, .pricing-btn-primary, .pricing-card-free .pricing-btn-outline,
   .fpw-float-guide-button--primary, .fpw-solo-ebook-download--primary, .cbe-card-download,
@@ -329,7 +329,7 @@ body.fpw-public-light :is(
   background: var(--public-button); color: white; border-color: #00666d; box-shadow: none;
 }
 body.fpw-public-light :is(.fpw-anchorage-btn--primary, .fpw-bridge-btn--primary, .fpw-lock-btn--primary,
-  .fpw-ports-btn--primary, .fpw-cta-primary, .pricing-btn-primary, .fpw-auth-submit, .fpw-signup-submit,
+  .fpw-ports-btn--primary, .fpw-cta-primary:where(:not(.fpw-site-header--public-primary *)), .pricing-btn-primary, .fpw-auth-submit, .fpw-signup-submit,
   .fpw-contact-submit, .bc-primary):hover { background: var(--public-hover); color: white; }
 body.fpw-public-light :is(.fpw-ports-view-toggle, .fpw-anchorage-view-toggle) button:not(.is-active) { color: var(--public-copy); }
 body.fpw-public-light :is(.bh-region-links, .bh-nav, .fpw-guide-section-links, .fpw-faq-category-nav) a:is(:hover, :focus-visible, [aria-current], .is-active),

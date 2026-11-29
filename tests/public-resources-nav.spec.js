@@ -62,12 +62,15 @@ async function expectHeaderFits(page) {
 
 test("anonymous header HTML omits the Plan group and all six destinations", async ({ request }) => {
   const routes = ["/", "/app/pricing.cfm", "/boating-guides/bahamas/", "/great-loop/locks/aberdeen-lock-and-dam/",
-    "/boat-fuel-calculator/", "/boat-loan-calculator/"];
+    "/boat-fuel-calculator/", "/app/fuel-calculator.cfm", "/boat-loan-calculator/"];
   for (const route of routes) {
     const response = await request.get(baseUrl + route);
     expect(response.status(), route).toBe(200);
     const header = (await response.text()).match(/<header\b[^>]*\bdata-fpw-nav(?=[\s>])[^>]*>[\s\S]*?<\/header>/i);
     expect(header, route + " must render the shared header").not.toBeNull();
+    expect(header[0]).toContain("fpw-site-header--public-primary");
+    expect(header[0]).toContain("fpw-home-wordmark");
+    expect(header[0]).not.toContain("fpw-app-subnav");
     expect(header[0]).not.toMatch(/fpwPlanToggle|fpwPlanMenu|fpw-dropdown--plan\b/);
     for (const path of ["/app/dashboard.cfm?recoveryAction=planner", "/app/dashboard.cfm?recoveryAction=routes",
       "/app/dashboard.cfm#vesselsPanel", "/app/dashboard.cfm?recoveryAction=plans", "/app/active-cruise.cfm", "/help/#follow"]) {
@@ -75,6 +78,44 @@ test("anonymous header HTML omits the Plan group and all six destinations", asyn
     }
     // The guest version previously linked My Vessels to the bare Dashboard URL.
     expect(header[0]).not.toContain(">My Vessels<");
+  }
+});
+
+test("public guides and calculators use the homepage primary row independently of their content frames", async ({ page }) => {
+  const sizes = [
+    [320, 568], [390, 844], [430, 932], [768, 1024], [1024, 768],
+    [1039, 900], [1040, 900], [1041, 900], [1280, 800], [1366, 768],
+    [1440, 900], [1920, 1080], [2560, 1440]
+  ];
+  const routes = ["/", "/boating-guides/bahamas/", "/great-loop/locks/aberdeen-lock-and-dam/",
+    "/boat-fuel-calculator/", "/app/fuel-calculator.cfm"];
+  const homepage = new Map();
+  for (const route of routes) {
+    const response = await page.goto(baseUrl + route, { waitUntil: "domcontentloaded" });
+    expect(response.status(), route).toBe(200);
+    const header = page.locator("header[data-fpw-nav]");
+    await expect(header).toHaveAttribute("data-fpw-nav-bound", "true");
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const edges = await header.evaluate(node => {
+        const get = selector => node.querySelector(selector).getBoundingClientRect();
+        const shell = get(".fpw-nav-shell");
+        const inner = get(".fpw-nav-inner");
+        const brand = get(".fpw-brand");
+        const toggle = get("[data-fpw-mobile-toggle]");
+        return { shellHeight: shell.height, innerLeft: inner.left, innerRight: inner.right,
+          brandLeft: brand.left, toggleRight: toggle.right };
+      });
+      if (route === "/") {
+        homepage.set(width, edges);
+      } else {
+        for (const [edge, value] of Object.entries(edges)) {
+          expect(Math.abs(value - homepage.get(width)[edge]), route + " at " + width + "px, " + edge)
+            .toBeLessThanOrEqual(1);
+        }
+      }
+    }
   }
 });
 
@@ -100,7 +141,7 @@ test("approved shared navigation fits all required desktop, tablet, and mobile w
     await expect(page.locator(".fpw-nav-actions > a").first()).toBeVisible();
     const actionOrder = await page.locator(".fpw-nav-actions > a:visible").evaluateAll(nodes =>
       nodes.map(node => node.textContent.replace(/→/g, "").trim().replace(/\s+/g, " ")));
-    expect(actionOrder).toEqual(width <= 1040 ? ["Start Free", "Pricing", "Login"] : ["Pricing", "Start Free", "Login"]);
+    expect(actionOrder).toEqual(width <= 1040 ? ["Start Free", "Pricing", "Log In"] : ["Pricing", "Log In", "Start Free"]);
     for (const category of categories) {
       const toggle = toggleFor(page, category);
       await toggle.click();
@@ -175,16 +216,33 @@ test("menus are click-only, exclusive, dismissible, and keyboard accessible", as
   await expect(help).toBeFocused();
 });
 
-test("compact header retains all categories and actions without collisions", async ({ page }) => {
+test("scrolled public header matches the homepage and retains all categories and actions", async ({ page }) => {
+  const header = page.locator("[data-fpw-nav]");
+  async function headerGeometry() {
+    await page.evaluate(() => document.fonts.ready);
+    return header.locator(".fpw-nav-shell").evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { top: rect.top, height: rect.height };
+    });
+  }
+  async function compactGeometry() {
+    await page.evaluate(() => scrollTo(0, 600));
+    await expect(header).toHaveClass(/is-compact/);
+    return headerGeometry();
+  }
   for (const width of [1920, 1440, 1280, 1100]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(guideUrl, { waitUntil: "domcontentloaded" });
-    const expandedHeight = await page.locator("[data-fpw-nav]").evaluate(node => node.getBoundingClientRect().height);
-    await page.evaluate(() => scrollTo(0, 600));
-    await expect.poll(() => page.locator("[data-fpw-nav]").evaluate(node => node.getBoundingClientRect().height)).toBeLessThan(expandedHeight);
+    await page.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+    const initial = await headerGeometry();
+    const compact = await compactGeometry();
+    for (const url of [baseUrl + "/app/pricing.cfm", guideUrl]) {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      expect(await headerGeometry()).toEqual(initial);
+      expect(await compactGeometry()).toEqual(compact);
+    }
     for (const category of categories) await expect(toggleFor(page, category)).toBeVisible();
     await expect(page.locator(".fpw-nav-actions").getByRole("link", { name: "Start Free" })).toBeVisible();
-    await expect(page.locator(".fpw-nav-actions").getByRole("link", { name: "Login" })).toBeVisible();
+    await expect(page.locator(".fpw-nav-actions").getByRole("link", { name: "Log In" })).toBeVisible();
     await expectHeaderFits(page);
     await toggleFor(page, "explore").click();
     await expectContained(page, panelFor(page, "explore"));

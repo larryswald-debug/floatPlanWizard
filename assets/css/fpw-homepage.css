@@ -1,19 +1,13 @@
 /* The approved desktop and phone art are measured at 892px and 322px.
    The design unit scales their spacing, type, and individual image crops together. */
 @font-face { font-family: "FPW Home Open Sans"; src: url("../fonts/homepage/OpenSans-Regular.woff") format("woff"); font-style: normal; font-weight: 400; font-display: swap; }
-@font-face { font-family: "FPW Home Open Sans"; src: url("../fonts/homepage/OpenSans-Semibold.woff") format("woff"); font-style: normal; font-weight: 600; font-display: swap; }
-@font-face { font-family: "FPW Home Open Sans"; src: url("../fonts/homepage/OpenSans-Bold.woff") format("woff"); font-style: normal; font-weight: 700; font-display: swap; }
 @font-face { font-family: "FPW Home Open Sans"; src: url("../fonts/homepage/OpenSans-ExtraBold.woff") format("woff"); font-style: normal; font-weight: 800; font-display: swap; }
 @font-face { font-family: "FPW Home Open Sans"; src: url("../fonts/homepage/OpenSans-Italic.woff") format("woff"); font-style: italic; font-weight: 400; font-display: swap; }
 @font-face { font-family: "FPW Home Open Sans"; src: url("../fonts/homepage/OpenSans-BoldItalic.woff") format("woff"); font-style: italic; font-weight: 700; font-display: swap; }
 
 body.fpw-home-approved {
-  --home-unit: min(calc(100vw / 892), 2px);
-  --home-type: "FPW Home Open Sans", sans-serif;
   --home-ink: #080e23;
-  --home-navy: #072c3f;
   --home-teal: #026a74;
-  --home-button: radial-gradient(ellipse at 16% 0, #17a5a43b, transparent 44%), linear-gradient(175deg, #00959b, #00858a 50%, #006b72);
   margin: 0;
   background: #fdfdfe;
   color: var(--home-ink);
@@ -209,7 +203,6 @@ body.fpw-home-approved {
 /* This follows the shared header's existing mobile breakpoint. The phone board
    shows three consecutive scroll slices of the same main element. */
 @media (max-width: 1040px) {
-  body.fpw-home-approved { --home-unit: min(calc(100vw / 322), 1.72px); }
   .home-frame { width: min(100%, calc(322 * var(--home-unit))); }
   .home-main { font-size: calc(14 * var(--home-unit)); }
   .home-main .home-desktop { display: none; }

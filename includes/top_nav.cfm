@@ -30,6 +30,26 @@ topNavCreditModelEnabled = (
   AND listFindNoCase("1,true,yes,on", lCase(trim(toString(application.premiumSendCreditModelEnabled)))) GT 0
 );
 
+// Select the primary row from the actual entry template, including the three library dispatchers.
+// Friendly URLs, record IDs and the member's session do not change a public page's presentation.
+topNavRoot = reReplaceNoCase(replace(getCurrentTemplatePath(), chr(92), "/", "all"), "includes/top_nav\.cfm$", "");
+topNavEntry = replaceNoCase(replace(getBaseTemplatePath(), chr(92), "/", "all"), topNavRoot, "", "one");
+topNavPublicEntries = [
+  "about.cfm", "common-boating-emergencies.cfm", "how-it-works.cfm", "press.cfm",
+  "privacy_policy.cfm", "shore-contact-overdue-boater.cfm", "solo-boating-safety-guide.cfm",
+  "terms_of_service.cfm", "why-use-a-float-plan.cfm", "press/floatplanwizard-launches.cfm", "faq/index.cfm",
+  "app/contact.cfm", "app/fuel-calculator.cfm", "app/help.cfm", "app/pricing.cfm", "app/user-manual.cfm",
+  "boat-fuel-calculator/boat-fuel-calculator.cfm", "boat-loan-calculator/index.cfm",
+  "boating-guides/index.cfm", "boating-guides/chesapeake-bay/index.cfm", "boating-guides/bahamas/index.cfm",
+  "boating-guides/bahamas/itineraries/fort-lauderdale-bimini/index.cfm",
+  "fpw_great_loop_clockwise/index.cfm", "great-loop/trip-planning/index.cfm",
+  "great-loop-bridge.cfm", "great-loop/bridges.cfm",
+  "great-loop/ports/index.cfm", "app/great-loop-ports.cfm", "app/great-loop-port.cfm",
+  "great-loop/locks/index.cfm", "app/great-loop-locks.cfm", "app/great-loop-lock.cfm",
+  "great-loop/anchorages/index.cfm", "app/great-loop-anchorages.cfm", "app/great-loop-anchorage.cfm"
+];
+topNavPublicPrimary = topNavApprovedHome OR (topNavCreditModelEnabled AND arrayFindNoCase(topNavPublicEntries, topNavEntry) GT 0);
+
 if (structKeyExists(request, "fpwBase")) {
   topNavHasRequestBase = true;
   topNavBasePath = trim(toString(request.fpwBase));
@@ -623,7 +643,7 @@ topNavMenu.actions = [
     cssClass="fpw-nav-link fpw-logout-direct", logout=true, textOnly=true},
   {id="join", label=topNavMenu.shared.join.label, href=topNavMenu.shared.join.href, visible=NOT topNavIsLoggedIn,
     cssClass="fpw-cta fpw-cta-primary", arrow=true},
-  {id="login", label=topNavApprovedHome ? "Log In" : "Login", href=topNavBasePath & "/app/login.cfm", visible=NOT topNavIsLoggedIn,
+  {id="login", label=topNavPublicPrimary ? "Log In" : "Login", href=topNavBasePath & "/app/login.cfm", visible=NOT topNavIsLoggedIn,
     cssClass="fpw-nav-link fpw-login-link", icon="user", approvedIcon=true, authIntent="dashboard", authLabel="Account"}
 ];
 
@@ -652,7 +672,7 @@ if (structKeyExists(topNavHelpSections, topNavHelpPage)) {
 </cfscript>
 
 <cfoutput>
-  <header class="fpw-site-header fpw-nav-v2<cfif topNavIsLoggedIn> fpw-site-header--logged-in</cfif><cfif topNavShowAppSubnav> fpw-site-header--app</cfif>" role="banner" data-fpw-nav>
+  <header class="fpw-site-header fpw-nav-v2<cfif topNavPublicPrimary> fpw-site-header--public-primary</cfif><cfif topNavIsLoggedIn> fpw-site-header--logged-in</cfif><cfif topNavShowAppSubnav> fpw-site-header--app</cfif>" role="banner" data-fpw-nav>
     <cfif topNavMenu.launch.visible>
       <div class="fpw-launch-strip">
         <div class="fpw-launch-inner">
@@ -670,7 +690,7 @@ if (structKeyExists(topNavHelpSections, topNavHelpPage)) {
     <div class="fpw-nav-shell">
       <div class="fpw-nav-inner">
         <a class="fpw-brand" href="#topNavMenu.brand.href#" aria-label="#topNavMenu.brand.ariaLabel#">
-          <cfif topNavApprovedHome>
+          <cfif topNavPublicPrimary>
             <span class="fpw-home-wordmark">
               <svg width="27" height="27" viewBox="0 0 27 27" aria-hidden="true" focusable="false">
                 <ellipse cx="13.2" cy="13.4" rx="7.8" ry="7.9" fill="none" stroke="currentColor" stroke-width="1.25"/>
