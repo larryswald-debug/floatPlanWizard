@@ -223,7 +223,7 @@ if (isCleanLockRoute AND detailModel.SUCCESS) {
   <cfif len(detailJsonLdText)>
     <script type="application/ld+json"><cfoutput>#detailJsonLdText#</cfoutput></script>
   </cfif>
-  <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/layout.css?v=20260620-page-width">
+  <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/layout.css?v=20261128-layout-06">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/top-nav.css?v=20261128-navigation">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/great-loop-locks.css?v=20260825-lock-detail-trip-planner-cta">
@@ -234,18 +234,18 @@ if (isCleanLockRoute AND detailModel.SUCCESS) {
 <cfinclude template="../includes/analytics_posthog.cfm">
   <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body id="top" class="fpw-public-light fpw-lock-body">
+<body id="top" class="fpw-public-light fpw-lock-body" data-fpw-layout="public">
 <cfinclude template="../includes/top_nav.cfm">
 
 <main class="fpw-lock-library-page fpw-lock-detail-page">
-  <section class="fpw-lock-compact-hero">
+  <section class="fpw-lock-compact-hero" data-fpw-frame>
     <p class="fpw-lock-eyebrow">Great Loop Lock Reference</p>
     <h1><cfoutput>#encodeForHTML(detailModel.SUCCESS ? lockItem.lock_name : "Lock Not Found")#</cfoutput></h1>
     <p>Reviewed planning reference for lock approach, communications, and float-plan preparation.</p>
   </section>
 
   <cfif NOT detailModel.SUCCESS>
-    <section class="fpw-lock-detail-preview">
+    <section class="fpw-lock-detail-preview" data-fpw-frame>
       <div class="fpw-lock-panel fpw-lock-not-found">
         <h2>That lock page is not available.</h2>
         <p>The lock may not be published yet, or the link may be incorrect.</p>
@@ -253,7 +253,7 @@ if (isCleanLockRoute AND detailModel.SUCCESS) {
       </div>
     </section>
   <cfelse>
-    <section class="fpw-lock-detail-preview">
+    <section class="fpw-lock-detail-preview" data-fpw-frame>
       <div class="fpw-lock-detail-main">
         <nav class="fpw-lock-breadcrumbs" aria-label="Breadcrumb">
           <a href="<cfoutput>#encodeForHTMLAttribute(lockLibraryUrl)#</cfoutput>">Great Loop Locks</a>

@@ -15,7 +15,7 @@
 <meta property="og:description" content="#encodeForHTMLAttribute(bhDescription)#">
 <meta property="og:url" content="#encodeForHTMLAttribute(bhCanonical)#">
 <link rel="icon" type="image/svg+xml" href="#bhBase#/assets/images/landing/fpw-logo.svg">
-<link rel="stylesheet" href="#bhBase#/assets/css/layout.css?v=20260620-page-width">
+<link rel="stylesheet" href="#bhBase#/assets/css/layout.css?v=20261128-layout-06">
 <link rel="stylesheet" href="#bhBase#/assets/css/top-nav.css?v=20261128-navigation">
 <link rel="stylesheet" href="#bhBase#/assets/css/bahamas-guide.css?v=20261109-guide-focus">
 <link rel="stylesheet" href="#bhBase#/assets/css/shore-contact-overdue-guide.css?v=20260806-cta-color" media="screen">
@@ -65,10 +65,10 @@
 <cfinclude template="../../includes/analytics_posthog.cfm">
   <link rel="stylesheet" media="screen" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/fpw-public-light.css">
 </head>
-<body class="fpw-public-light fpw-overdue-body bh-dark-guide">
+<body class="fpw-public-light fpw-overdue-body bh-dark-guide"<cfif NOT bhIsItinerary> data-fpw-layout="reading"</cfif>>
 <cfinclude template="../../includes/top_nav.cfm">
 <main id="main-content" class="bh-page fpw-overdue-page">
-<div class="bh-shell fpw-overdue-content">
+<div class="bh-shell fpw-overdue-content"<cfif NOT bhIsItinerary> data-fpw-frame</cfif>>
 <cfoutput>
 <div class="bh-guide-hero"><div class="bh-guide-hero-inner">
 <nav class="bh-breadcrumbs" aria-label="Breadcrumb">

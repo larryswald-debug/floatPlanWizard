@@ -1,0 +1,93 @@
+template,family,route_pattern,inventory,access,category,implementation,state_ids
+about.cfm,public-about,/about,primary UI,Public,A,existing-layout,
+admin/application-reload.cfm,admin-application-reload,/admin/application-reload.cfm,primary UI,Admin,C,existing-layout,
+admin/beta-program.cfm,admin-beta-program,/admin/beta-program.cfm,primary UI,Admin,C,existing-layout,
+admin/diagnostics/monitor-timezone.cfm,admin-monitor-timezone,/admin/diagnostics/monitor-timezone.cfm,special diagnostic,Admin,exception,ancillary,ADMIN-RAW
+admin/email-test.cfm,admin-email-test,/admin/email-test.cfm,primary UI,Admin,C,existing-layout,
+admin/floatplan-cleanup.cfm,admin-floatplan-cleanup,/admin/floatplan-cleanup.cfm,primary UI,Admin,C,existing-layout,
+admin/fuel-calculator.cfm,admin-fuel-calculator,/admin/fuel-calculator.cfm,primary UI,Admin,C,existing-layout,
+admin/great-loop-anchorages.cfm,admin-great-loop-anchorages,/admin/great-loop-anchorages.cfm,primary UI,Admin,C,existing-layout,
+admin/great-loop-bridge-edit.cfm,admin-great-loop-bridge-edit,/admin/great-loop-bridge-edit.cfm,primary UI,Admin,C,existing-layout,
+admin/great-loop-bridge-import.cfm,admin-great-loop-bridge-import,/admin/great-loop-bridge-import.cfm,primary UI,Admin,C,existing-layout,
+admin/great-loop-bridges.cfm,admin-great-loop-bridges,/admin/great-loop-bridges.cfm,primary UI,Admin,C,local-fix,ADMIN-BRIDGE-FILTERS
+admin/great-loop-locks-import.cfm,admin-great-loop-locks-import,/admin/great-loop-locks-import.cfm,primary UI,Admin,C,existing-layout,
+admin/great-loop-locks.cfm,admin-great-loop-locks,/admin/great-loop-locks.cfm,primary UI,Admin,C,existing-layout,
+admin/great-loop-ports.cfm,admin-great-loop-ports,/admin/great-loop-ports.cfm,primary UI,Admin,C,existing-layout,
+admin/member-entitlements.cfm,admin-member-entitlements,/admin/member-entitlements.cfm,primary UI,Admin,C,existing-layout,
+admin/metar-seed-test.cfm,admin-metar-seed-test,/admin/metar-seed-test.cfm,primary UI,Admin,C,existing-layout,
+admin/monitoring-dashboard.cfm,admin-monitoring-dashboard,/admin/monitoring-dashboard.cfm,primary UI,Admin,C,existing-layout,
+admin/operator-manager.cfm,admin-operator-manager,/admin/operator-manager.cfm,primary UI,Admin,C,existing-layout,
+admin/passenger-manager.cfm,admin-passenger-manager,/admin/passenger-manager.cfm,primary UI,Admin,C,existing-layout,
+admin/port_state_backfill.cfm,admin-port_state_backfill,/admin/port_state_backfill.cfm,primary UI,Admin,C,existing-layout,
+admin/promo-codes.cfm,admin-promo-codes,/admin/promo-codes.cfm,primary UI,Admin,C,existing-layout,
+admin/raw-weather.cfm,admin-raw-weather,/admin/raw-weather.cfm,primary UI,Admin,C,existing-layout,
+admin/recovery-center-user-manual.cfm,admin-recovery-center-user-manual,/admin/recovery-center-user-manual.cfm,primary UI,Admin,B,existing-layout,PRINT
+admin/recovery-center.cfm,admin-recovery-center,/admin/recovery-center.cfm,primary UI,Admin,C,existing-layout,EMBED-EMAIL|EMAIL-DIALOG-EDGE
+admin/recovery-enrollment.cfm,admin-recovery-enrollment,/admin/recovery-enrollment.cfm,primary UI,Admin,C,existing-layout,
+admin/route-cleanup.cfm,admin-route-cleanup,/admin/route-cleanup.cfm,primary UI,Admin,C,existing-layout,
+admin/scheduled-tasks.cfm,admin-scheduled-tasks,/admin/scheduled-tasks.cfm,primary UI,Admin,C,existing-layout,
+admin/segment_geometry.cfm,admin-segment_geometry,/admin/segment_geometry.cfm,primary UI,Admin,C,local-fix,ADMIN-MAP|ADMIN-SEGMENT-CONTROLS
+admin/test.cfm,admin-test,/admin/test.cfm,special diagnostic,Admin,exception,response-only,ADMIN-RAW
+admin/timeline_exposure_harness.cfm,admin-timeline_exposure_harness,/admin/timeline_exposure_harness.cfm,primary UI,Admin,C,existing-layout,
+admin/user-manager.cfm,admin-user-manager,/admin/user-manager.cfm,primary UI,Admin,C,existing-layout,
+admin/vessel-manager.cfm,admin-vessel-manager,/admin/vessel-manager.cfm,primary UI,Admin,C,existing-layout,
+admin/waypoint-manager.cfm,admin-waypoint-manager,/admin/waypoint-manager.cfm,primary UI,Admin,C,existing-layout,
+admin/wpi_port_populate.cfm,admin-wpi_port_populate,/admin/wpi_port_populate.cfm,primary UI,Admin,C,existing-layout,ADMIN-MAP
+api/app/fuel-calculator.cfm,historical-api-calculator,/api/app/fuel-calculator.cfm,reachable legacy page,historical usage not established,exception,ancillary,HISTORICAL
+app/account.cfm,account-billing,/app/account.cfm,primary UI,Member,C,existing-layout,MEM-ACCOUNT
+app/active-cruise.cfm,active-cruise,/app/active-cruise.cfm and ?mode=preview,primary UI,Member,C,existing-layout,CAPTAIN
+app/beta.cfm,member-beta,/app/beta.cfm,primary UI,Member,B,existing-layout,
+app/completed-trip.cfm,completed-trip,/app/completed-trip.cfm,primary UI,Member,C,existing-layout,FOLLOW
+app/contact.cfm,contact,/app/contact.cfm,primary UI,Public,B,existing-layout,FORM
+app/dashboard.cfm,dashboard,/app/dashboard.cfm,primary UI,Member,C,shared-frame,MEM-PANELS|EMBED-PDF|DASH-CHROME
+app/floatplan-wizard.cfm,floatplan-wizard,/app/floatplan-wizard.cfm,primary UI,Member,C,existing-layout,EMBED-PDF
+app/follow-full-map.cfm,follow-full-map,/app/follow-full-map.cfm,primary UI,Share link,D,dedicated-map,FOLLOW
+app/follow.cfm,invited-follow,/app/follow.cfm,primary UI,Share link / member preview,C,local-fix,FOLLOW|FOLLOW-COMPOSER
+app/forgot-password.cfm,forgot,/app/forgot-password.cfm,primary UI,Public account entry,exception,focused-form,FORM|FORM-FOCUS-320
+app/fuel-calculator.cfm,alternate-fuel,/app/fuel-calculator.cfm,primary UI,Public,A,existing-layout,FUEL
+app/great-loop-anchorage.cfm,anchorage-detail,/great-loop/anchorages/{slug}/ | /app/great-loop-anchorage.cfm,primary UI,Public,A,local-fix,GL-DETAIL|ANCHORAGE-FACTS
+app/great-loop-anchorages.cfm,anchorages-list-taxonomies,"/great-loop/anchorages/ and {location,waterway,state,country,type}/{slug}/ | /app/great-loop-anchorages.cfm",primary UI,Public,A,existing-layout,GL-DATA
+app/great-loop-lock.cfm,lock-detail,/great-loop/locks/{slug}/ | /app/great-loop-lock.cfm,primary UI,Public,A,shared-frame,GL-DETAIL|PUBLIC-CHROME|PUBLIC-NAV-HIT|PUBLIC-NAV-FOCUS
+app/great-loop-locks.cfm,locks-list-taxonomies,"/great-loop/locks/ and {state,waterway}/{slug}/ | /app/great-loop-locks.cfm",primary UI,Public,A,existing-layout,GL-DATA
+app/great-loop-port.cfm,port-detail,/great-loop/ports/{slug}/ | /app/great-loop-port.cfm,primary UI,Public,A,existing-layout,GL-DETAIL
+app/great-loop-ports.cfm,ports-list,/great-loop/ports/ | /app/great-loop-ports.cfm,primary UI,Public,A,existing-layout,GL-DATA
+app/help.cfm,help-center,/help/,primary UI,Public,B,existing-layout,
+app/index.htm,legacy-index,/app/index.htm,legacy/usage unverified,historical usage not established,exception,response-only,LEGACY-HANDOFF
+app/join.cfm,join,/app/join.cfm,primary UI,Public account entry,exception,focused-form,FORM
+app/login.cfm,login,/app/login.cfm,primary UI,Public account entry,exception,focused-form,FORM|FORM-FOCUS-320
+app/monitoring.cfm,monitoring,/app/monitoring.cfm,primary UI,Member,C,existing-layout,
+app/pricing.cfm,pricing,/app/pricing.cfm,primary UI,Public,A,existing-layout,
+app/pricing_orig.cfm,legacy-pricing,/app/pricing_orig.cfm,flag-off UI,Public,A,response-only,LEGACY-HANDOFF
+app/reset-password.cfm,reset,/app/reset-password.cfm,primary UI,Public account entry,exception,focused-form,FORM|FORM-FOCUS-320
+app/samples/active-cruise.html,sample-active-cruise,/app/samples/active-cruise.html,public sample,Public static,B,ancillary,LEGACY-SAMPLES
+app/samples/dashboard.html,sample-dashboard,/app/samples/dashboard.html,public sample,Public static,B,ancillary,LEGACY-SAMPLES
+app/samples/follow-page.html,sample-follow-page,/app/samples/follow-page.html,public sample,Public static,B,ancillary,LEGACY-SAMPLES
+app/start-trial.cfm,flag-off-start-trial,/app/start-trial.cfm,flag-off UI,Member,B,response-only,LEGACY-HANDOFF
+app/user-manual.cfm,user-manual,/app/user-manual.cfm,primary UI,Public,B,existing-layout,PRINT
+app/weather.cfm,marine-weather,/app/weather.cfm,primary UI,Member,C,existing-layout,
+boat-fuel-calculator/boat-fuel-calculator.cfm,fuel,/boat-fuel-calculator/,primary UI,Public,A,existing-layout,FUEL
+boat-loan-calculator/index.cfm,boat-loan,/boat-loan-calculator/,primary UI,Public,A,existing-layout,PRINT
+boating-guides/bahamas/index.cfm,bahamas,/boating-guides/bahamas/,primary UI,Public,B,shared-frame,PUBLIC-CHROME|PRINT
+boating-guides/bahamas/itineraries/fort-lauderdale-bimini/index.cfm,bahamas-itinerary,/boating-guides/bahamas/itineraries/fort-lauderdale-bimini/,primary UI,Public,B,existing-layout,PRINT
+boating-guides/chesapeake-bay/index.cfm,chesapeake,/boating-guides/chesapeake-bay/,primary UI,Public,B,existing-layout,
+boating-guides/index.cfm,cruising-directory,/boating-guides/,primary UI,Public,A,existing-layout,
+common-boating-emergencies.cfm,emergencies,/common-boating-emergencies/,primary UI,Public,B,existing-layout,
+demo/noaa-bathymetry-poc.cfm,noaa-map-demo,/demo/noaa-bathymetry-poc.cfm,protected developer demo,Member,D,ancillary,DEMO-MAP
+demo/noaa-high-detail-comparison-poc.cfm,noaa-map-comparison,/demo/noaa-high-detail-comparison-poc.cfm,protected developer demo,Member,D,ancillary,DEMO-MAP
+family.cfm,flag-off-family,/family.cfm,legacy/usage unverified,historical usage not established,exception,ancillary,FAMILY-DEMO
+faq/index.cfm,faq,/faq/,primary UI,Public,B,existing-layout,
+fpw_great_loop_clockwise/index.cfm,great-loop-legs-timeline,/fpw_great_loop_clockwise/,primary UI,Public,A,existing-layout,LEGS
+great-loop-bridge.cfm,bridge-detail,/great-loop/bridges/{slug}/,primary UI,Public,A,existing-layout,GL-DETAIL
+great-loop/bridges.cfm,bridges-list-taxonomies,"/great-loop/bridges/ and {state,waterway,route}/{slug}/",primary UI,Public,A,existing-layout,GL-DATA
+great-loop/trip-planning/index.cfm,great-loop-planning-guide,/great-loop/trip-planning/,primary UI,Public,B,existing-layout,
+how-it-works.cfm,how-it-works,/how-it-works/,primary UI,Public,A,existing-layout,
+includes/privacy_policy.cfm,legacy-privacy,/includes/privacy_policy.cfm,legacy/usage unverified,historical usage not established,B,response-only,HISTORICAL
+index.cfm,approved-home,/,primary UI,Public,A,homepage-control,HOME-GUIDES|HOME-LEGACY
+press.cfm,press,/press.cfm,primary UI,Public,A,existing-layout,
+press/floatplanwizard-launches.cfm,press-release,/press/floatplanwizard-launches.cfm,primary UI,Public,B,existing-layout,
+privacy_policy.cfm,privacy,/privacy_policy.cfm,primary UI,Public,B,existing-layout,
+shore-contact-overdue-boater.cfm,overdue,/shore-contact-overdue-boater/,primary UI,Public,B,existing-layout,
+solo-boating-safety-guide.cfm,solo,/solo-boating-safety-guide/,primary UI,Public,B,existing-layout,PRINT
+terms_of_service.cfm,terms,/terms_of_service.cfm,primary UI,Public,B,existing-layout,
+unsubscribe.cfm,email-preferences,/unsubscribe.cfm,primary UI,Email link,exception,focused-form,FORM
+why-use-a-float-plan.cfm,float-guide,/why-use-a-float-plan/,primary UI,Public,B,existing-layout,

@@ -158,3 +158,51 @@ test("representative shared-footer pages remain contained across required widths
   }
   expect(failures).toEqual([]);
 });
+
+const layoutViewports = [
+  [320, 568], [390, 844], [430, 932], [768, 1024], [1024, 768],
+  [1280, 800], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440]
+];
+
+for (const [name, path, frameSelector] of [
+  ["Great Loop lock detail", "/great-loop/locks/aberdeen-lock-and-dam/", ".fpw-lock-compact-hero[data-fpw-frame]"],
+  ["Bahamas hub", "/boating-guides/bahamas/", ".bh-shell[data-fpw-frame]"]
+]) {
+  test(`the public footer aligns with the content on the ${name}`, async ({ page }) => {
+    await loadPage(page, path);
+    const frame = page.locator(frameSelector);
+    const footer = page.locator("body > footer.fpw-public-footer");
+    const rows = footer.locator(".fpw-footer__wrap");
+    await expect(frame).toBeVisible();
+    await expect(rows).toHaveCount(3);
+
+    for (const [width, height] of layoutViewports) {
+      await page.setViewportSize({ width, height });
+      const content = await frame.evaluate(element => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          left: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+          right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+        };
+      });
+      const pageEdges = await footer.evaluate(element => ({
+        left: element.getBoundingClientRect().left,
+        right: element.getBoundingClientRect().right,
+        availableWidth: document.documentElement.clientWidth,
+        documentWidth: document.scrollingElement.scrollWidth
+      }));
+      expect(Math.abs(pageEdges.left), `${width}px footer left`).toBeLessThanOrEqual(1);
+      expect(Math.abs(pageEdges.right - pageEdges.availableWidth), `${width}px footer right`).toBeLessThanOrEqual(1);
+      expect(pageEdges.documentWidth, `${width}px document`).toBeLessThanOrEqual(pageEdges.availableWidth + 1);
+      const edges = await rows.evaluateAll(elements => elements.map(element => {
+        const { left, right } = element.getBoundingClientRect();
+        return { left, right };
+      }));
+      for (const row of edges) {
+        expect(Math.abs(row.left - content.left), `${width}px row left`).toBeLessThanOrEqual(1);
+        expect(Math.abs(row.right - content.right), `${width}px row right`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+}

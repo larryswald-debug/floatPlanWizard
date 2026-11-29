@@ -45,3 +45,158 @@
 .fpw-container-form {
   --fpw-current-container-max: var(--fpw-form-max);
 }
+
+/* Page geometry is opt-in. Screen frames take their tokens from the nearest layout context. */
+@media screen {
+  [data-fpw-layout] {
+    --fpw-layout-inset: 16px;
+    --fpw-layout-after-nav: 24px;
+    --fpw-layout-public-section-gap: 48px;
+    --fpw-layout-workspace-section-gap: 24px;
+    --fpw-layout-card-padding: 16px;
+    --fpw-layout-card-gap: 16px;
+    --fpw-layout-field-gap: 16px;
+    --fpw-layout-before-footer: 40px;
+  }
+
+  [data-fpw-layout="public"],
+  [data-fpw-layout="reading"] {
+    --fpw-layout-max: 100%;
+  }
+
+  [data-fpw-layout="reading"] {
+    --fpw-reading-max: 800px;
+  }
+
+  [data-fpw-layout="workspace"] {
+    --fpw-layout-max: 1600px;
+  }
+
+  [data-fpw-layout="interactive"] {
+    --fpw-layout-max: none;
+    --fpw-layout-inset: 0px;
+  }
+
+  :root [data-fpw-layout] [data-fpw-frame] {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--fpw-layout-max);
+    min-width: 0;
+    margin-inline: auto;
+    padding-inline: var(--fpw-layout-inset);
+  }
+
+  body[data-fpw-layout="reading"] .fpw-reading-column {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--fpw-reading-max);
+    margin-inline: auto;
+  }
+}
+
+@media screen and (min-width: 576px) {
+  [data-fpw-layout="public"],
+  [data-fpw-layout="reading"] {
+    --fpw-layout-max: 540px;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  [data-fpw-layout="public"],
+  [data-fpw-layout="reading"] {
+    --fpw-layout-max: 720px;
+  }
+}
+
+@media screen and (min-width: 992px) {
+  [data-fpw-layout]:not([data-fpw-layout="interactive"]) {
+    --fpw-layout-inset: 24px;
+  }
+
+  [data-fpw-layout] {
+    --fpw-layout-after-nav: 32px;
+    --fpw-layout-public-section-gap: 80px;
+    --fpw-layout-workspace-section-gap: 32px;
+    --fpw-layout-card-padding: 24px;
+    --fpw-layout-card-gap: 24px;
+    --fpw-layout-before-footer: 64px;
+  }
+
+  [data-fpw-layout="public"],
+  [data-fpw-layout="reading"] {
+    --fpw-layout-max: 960px;
+  }
+}
+
+@media screen and (min-width: 1200px) {
+  [data-fpw-layout="public"],
+  [data-fpw-layout="reading"] {
+    --fpw-layout-max: 1140px;
+  }
+}
+
+@media screen and (min-width: 1400px) {
+  [data-fpw-layout="public"],
+  [data-fpw-layout="reading"] {
+    --fpw-layout-max: 1320px;
+  }
+}
+
+/* Match the content edges of opted-in pages. Keep the public desktop navigation full width. */
+@media screen and (max-width: 1040px) {
+  body:is([data-fpw-layout="public"], [data-fpw-layout="reading"]) .fpw-site-header.fpw-nav-v2 .fpw-nav-inner {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--fpw-layout-max);
+    margin-inline: auto;
+    padding-inline: var(--fpw-layout-inset);
+  }
+}
+
+@media screen {
+  /* These footers are direct children of the page. Fit the available width, including when a scrollbar takes space. */
+  body:is([data-fpw-layout="public"], [data-fpw-layout="reading"]) > footer.fpw-site-footer.fpw-public-footer,
+  body.dashboard-body[data-fpw-layout="workspace"] > footer.fpw-site-footer {
+    width: 100%;
+    max-width: 100%;
+    margin-inline: 0;
+  }
+
+  body:is([data-fpw-layout="public"], [data-fpw-layout="reading"]) .fpw-public-footer .fpw-footer__wrap,
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-site-header.fpw-nav-v2 .fpw-app-subnav-inner {
+    box-sizing: border-box;
+    width: min(calc(100% - 2 * var(--fpw-layout-inset)), calc(var(--fpw-layout-max) - 2 * var(--fpw-layout-inset)));
+    max-width: none;
+    margin-inline: auto;
+    padding-inline: 0;
+  }
+
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-site-header.fpw-nav-v2 .fpw-nav-inner,
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-footer-shell {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--fpw-layout-max);
+    margin-inline: auto;
+  }
+
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-site-header.fpw-nav-v2 .fpw-nav-inner {
+    padding-inline: var(--fpw-layout-inset);
+  }
+
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-footer-shell {
+    /* The footer card's 1px border forms the first pixel of the inset. */
+    padding-inline: calc(var(--fpw-layout-inset) - 1px);
+  }
+}
+
+@media screen and (max-width: 1050px) {
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-app-subnav .fpw-app-link {
+    flex-grow: 1;
+  }
+}
+
+@media screen and (min-width: 1051px) {
+  body.dashboard-body[data-fpw-layout="workspace"] .fpw-app-subnav .fpw-app-link {
+    max-width: none;
+  }
+}

@@ -12,8 +12,8 @@
 <a class="fpw-cta fpw-cta-primary" href="#bhBase#/app/dashboard.cfm?recoveryAction=planner">Plan Your Trip in FPW</a>
 </section>
 <section id="regions" aria-labelledby="regions-title">
-<h2 id="regions-title">Start with one cruising area</h2>
-<p>A first trip becomes easier to revise when it has a clear arrival area, a workable return and a few optional local days. Choose your region before building a list of distant stops. Research each actual approach, overnight arrangement and service separately.</p>
+<h2 id="regions-title" class="fpw-reading-column">Start with one cruising area</h2>
+<p class="fpw-reading-column">A first trip becomes easier to revise when it has a clear arrival area, a workable return and a few optional local days. Choose your region before building a list of distant stops. Research each actual approach, overnight arrangement and service separately.</p>
 <figure class="bh-map"><p class="bh-map-help">On a narrow screen, scroll the map horizontally. <a href="#bhAsset#regional-overview.svg">Open the full bahamas regional overview</a>. The table below provides the same locations.</p><div class="bh-map-scroll" role="region" tabindex="0" aria-label="Bahamas regional overview; scroll horizontally if needed"><img src="#bhAsset#regional-overview.svg" width="1000" height="700" alt="Numbered geographic overview of Bimini, Grand Bahama, the Abacos, Berry Islands, Eleuthera and the Exumas. The equivalent regional comparison is below."></div>
 <figcaption>Geographic context, north up. Natural Earth public-domain country and minor-island data; GeoNames location labels. Markers represent regional labels, not navigational waypoints. No chart depths, passages or route geometry are shown.</figcaption>
 </figure>
@@ -51,15 +51,15 @@
 <section id="florida-crossing" aria-labelledby="crossing-title">
 <h2 id="crossing-title">Plan a crossing with room to wait</h2>
 <div class="bh-grid"><div>
-<p>Define the Florida departure reference and Bahamas destination before comparing distances. A marina-to-marina movement includes different water from an offshore-reference comparison. Do not transfer another publisher’s number onto different endpoints.</p>
-<p>The Gulf Stream is a moving-water consideration. Wind, waves, current, passage duration and crew limits belong in the same decision. #bhSource("S7","NWS explains the Gulf Stream")#; consult current #bhSource("S6","NWS Miami marine products")#, #bhSource("S6a","National Hurricane Center marine products")# and #bhSource("S6b","Bahamas Department of Meteorology forecasts")# for the waters and period involved.</p>
+<p class="fpw-reading-column">Define the Florida departure reference and Bahamas destination before comparing distances. A marina-to-marina movement includes different water from an offshore-reference comparison. Do not transfer another publisher’s number onto different endpoints.</p>
+<p class="fpw-reading-column">The Gulf Stream is a moving-water consideration. Wind, waves, current, passage duration and crew limits belong in the same decision. #bhSource("S7","NWS explains the Gulf Stream")#; consult current #bhSource("S6","NWS Miami marine products")#, #bhSource("S6a","National Hurricane Center marine products")# and #bhSource("S6b","Bahamas Department of Meteorology forecasts")# for the waters and period involved.</p>
 <ul><li>Record forecast issuance and valid times, not just a screenshot.</li><li>Work back from daylight arrival and the route your skipper has reviewed.</li><li>Keep a departure delay, shortened stay and later return as real options.</li><li>Recheck the return crossing independently; the outbound decision does not approve it.</li></ul>
 </div><aside class="bh-panel"><h3>A comparison is only as useful as its endpoints</h3><p>#bhSource("S8","Big Game Club publishes a 47.6 nm approach comparison")#. Its linked chart is dated 2009 and the stated offshore reference points do not define a full berth-to-berth passage. That number is not used as mileage for this guide’s worked example.</p><p>The example uses owner-supplied estimates totaling #bhOne(bhTemplateDistance)# NM; review each leg for your trip. Its sample calculator lets you explore speed, consumption, reserve and usable-fuel assumptions. The separate <a href="#bhItinerary###worksheet">120 NM worksheet</a> demonstrates arithmetic only.</p></aside></div>
 <figure class="bh-figure bh-figure--compact"><img src="#bhAsset#crossing-decisions.svg" width="560" height="500" loading="lazy" alt="Schematic crossing decision diagram: consider wind and waves, current, passage duration and a waiting alternative together. It supplies no forecast or course compensation."><figcaption>Original FPW schematic based on NWS Gulf Stream context. It is not to scale, a current model or an automatic crossing-safety decision.</figcaption></figure>
 </section>
 <section id="entry-and-return" aria-labelledby="entry-title">
-<h2 id="entry-title">Prepare entry and U.S. return before departure</h2>
-<p>Use the authorities’ current instructions for your vessel and everyone aboard. Keep the document checklist useful even when fees or eligibility change. No fee table is reproduced here.</p>
+<h2 id="entry-title" class="fpw-reading-column">Prepare entry and U.S. return before departure</h2>
+<p class="fpw-reading-column">Use the authorities’ current instructions for your vessel and everyone aboard. Keep the document checklist useful even when fees or eligibility change. No fee table is reproduced here.</p>
 <div class="bh-grid"><div class="bh-panel"><h3>Bahamas arrival</h3><ol>
 <li>Assemble vessel registration, identity/travel documents, crew details and the information required for your actual vessel and visit.</li>
 <li>Check an appropriate port of entry in #bhSource("S1","official Bahamas boating regulations")#. Use #bhSource("S3b","Customs’ current offices and ports directory")# to confirm Bimini arrival arrangements before departure.</li>
@@ -72,13 +72,13 @@
 <section id="fuel-provisioning-communications" aria-labelledby="logistics-title">
 <h2 id="logistics-title">Make fuel, provisions and communications explicit</h2>
 <div class="bh-grid"><div>
-<h3>Use your boat’s operating point</h3><p>Enter speed in <strong>knots</strong> and total-vessel underway consumption in <strong>US gallons per hour</strong>. A per-engine burn rate, a speed in kilometres per hour or nominal tank capacity cannot be silently substituted. Confirm usable fuel and add realistic idle or auxiliary allowances.</p>
-<p>The <a href="#bhBase#/boat-fuel-calculator/">boat fuel calculator</a> can help explore assumptions. The guide example uses a clearly stated 20% added reserve; it applies the reserve once. A calculation is not a finding that a crossing is safe or that fuel will be available.</p>
+<h3 class="fpw-reading-column">Use your boat’s operating point</h3><p class="fpw-reading-column">Enter speed in <strong>knots</strong> and total-vessel underway consumption in <strong>US gallons per hour</strong>. A per-engine burn rate, a speed in kilometres per hour or nominal tank capacity cannot be silently substituted. Confirm usable fuel and add realistic idle or auxiliary allowances.</p>
+<p class="fpw-reading-column">The <a href="#bhBase#/boat-fuel-calculator/">boat fuel calculator</a> can help explore assumptions. The guide example uses a clearly stated 20% added reserve; it applies the reserve once. A calculation is not a finding that a crossing is safe or that fuel will be available.</p>
 <div class="bh-tool-cta bh-no-print">
 <p>Estimate fuel, range and reserve for your own boat.</p>
 <a class="fpw-cta fpw-cta-primary" href="#bhBase#/boat-fuel-calculator/">Open the Fuel Calculator <span aria-hidden="true">&rarr;</span></a>
 </div>
-<h3>Confirm services directly</h3><p>Record the supplier, access requirements, operating hours and last confirmation for intended fuel, water and overnight stops. A facility list is a research lead. Carry a plan that does not depend on an unconfirmed delivery or berth.</p>
+<h3 class="fpw-reading-column">Confirm services directly</h3><p class="fpw-reading-column">Record the supplier, access requirements, operating hours and last confirmation for intended fuel, water and overnight stops. A facility list is a research lead. Carry a plan that does not depend on an unconfirmed delivery or berth.</p>
 </div><aside class="bh-panel"><h3>Allow for the days you might wait</h3><ul class="bh-checklist"><li>Water, food, medications and waste capacity for extra days</li><li>Vessel/crew limits, draft and season-specific research</li><li>Working communications and a fallback beyond assumed mobile coverage</li><li>Documents and permission duration if the return changes</li><li>A shore contact who understands the revised plan</li></ul><p><a href="#bhBase#/shore-contact-overdue-boater/">Read the shore-contact guide</a> and agree how updates will be communicated.</p></aside></div>
 </section>
 <section id="worked-trip" aria-labelledby="example-title">
@@ -101,13 +101,13 @@
 <a class="fpw-secondary-cta" href="#bhBase#/app/dashboard.cfm?recoveryAction=plans">Create a Float Plan</a>
 </div>
 </section>
-<section id="sources" class="bh-sources" aria-labelledby="sources-title"><h2 id="sources-title">Sources and what was checked</h2>
-<p>“Retrieved” means the source was accessible and supported the described information. It does not confirm safe passage, an available berth, fuel stock or an independently verified route. Regulatory and service facts need a fresh check before use.</p>
+<section id="sources" class="bh-sources" aria-labelledby="sources-title"><h2 id="sources-title" class="fpw-reading-column">Sources and what was checked</h2>
+<p class="fpw-reading-column">“Retrieved” means the source was accessible and supported the described information. It does not confirm safe passage, an available berth, fuel stock or an independently verified route. Regulatory and service facts need a fresh check before use.</p>
 <ul>
 <cfloop array="#['S1','S3','S3a','S3b','S5','S5a','S5b','S6','S6a','S6b','S7','S8','S9','S12','S13','S14','S16','S16a','S16b']#" index="bhId">
 <li>#bhSource(bhId,bhSources[bhId].authority & ' — ' & bhSources[bhId].topic)#<small>#encodeForHTML(bhSources[bhId].claim)# Accessed #encodeForHTML(bhSources[bhId].accessed_at)#. Status: #encodeForHTML(replace(bhSources[bhId].verification_status,'_',' ','all'))#.</small></li>
 </cfloop></ul>
-<p>Geographic assets are original FPW renderings of <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth public-domain data</a>, with <a href="https://www.geonames.org/export/">GeoNames attribution</a>. No proprietary chart image or paid tile service is used.</p>
+<p class="fpw-reading-column">Geographic assets are original FPW renderings of <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth public-domain data</a>, with <a href="https://www.geonames.org/export/">GeoNames attribution</a>. No proprietary chart image or paid tile service is used.</p>
 </section>
 </cfoutput>
 <cfinclude template="_footer.cfm">

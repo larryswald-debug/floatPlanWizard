@@ -4202,7 +4202,8 @@ body.dashboard-body[data-fpw-page="dashboard"] .fpw-dashboard-shell{
   grid-template-columns: minmax(0, 1fr);
 }
 
-body.dashboard-body[data-fpw-page="dashboard"] .fpw-dashboard-main.dashboard-main{
+/* Preserve the legacy and print inset. Opted-in screen frames take precedence. */
+body:where(.dashboard-body[data-fpw-page="dashboard"]) .fpw-dashboard-main.dashboard-main{
   box-sizing: border-box;
   width: 100%;
   min-width: 0;

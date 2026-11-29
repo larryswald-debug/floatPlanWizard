@@ -53,7 +53,7 @@
 
   <cfinclude template="../includes/header_styles.cfm">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-<link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/follow.css?v=20260903-completed-contact" />
+<link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/follow.css?v=20261128-composer-width" />
   <cfif fpwFollowPreview><link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/trip-preview.css?v=20261006-preview"></cfif>
   <style>
     body.follow-loading { overflow: hidden; }
@@ -427,7 +427,7 @@
                 <div class="avatar" id="composerAvatar">—</div>
                 <textarea placeholder="Post a quick voyage update for family and friends..." data-fpw-field="stream-composer-text"></textarea>
               </div>
-              <input type="file" accept="image/*" data-fpw-field="stream-composer-photo-url" />
+              <input class="composer-photo-input" type="file" accept="image/*" data-fpw-field="stream-composer-photo-url" />
               <div class="composer-actions">
                 <div class="quick-tags">
                   <span class="quick-tag">All good</span>

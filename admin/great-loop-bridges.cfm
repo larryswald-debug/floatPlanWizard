@@ -196,7 +196,7 @@ if (isAuthorized) {
     .summary-card strong { display: block; font-size: 22px; }
     .summary-card span { color: #526070; font-size: 13px; }
     .toolbar { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
-    .toolbar .field { display: flex; flex-direction: column; gap: 6px; }
+    .toolbar .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .toolbar label { font-weight: 700; font-size: 13px; color: #333; }
     .toolbar input, .toolbar select { border: 1px solid #bbb; border-radius: 4px; font-size: 14px; padding: 8px; }
     .check-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0 14px; }

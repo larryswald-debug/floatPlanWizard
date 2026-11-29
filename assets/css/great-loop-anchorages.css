@@ -335,6 +335,10 @@
   color: #f5fbff;
 }
 
+.fpw-anchorage-fact-grid dd {
+  overflow-wrap: anywhere;
+}
+
 .fpw-anchorage-browse,
 .fpw-anchorage-learning {
   display: grid;

@@ -1,6 +1,7 @@
 <cfprocessingdirective pageencoding="utf-8">
 <cfscript>
 homeArt = landingBasePath & "/assets/images/home/redesign";
+homeMap = homeArt & "/maps/fpw-anclote-key-map-hd";
 homeCreateUrl = landingBasePath & (topNavIsLoggedIn ? "/app/dashboard.cfm?recoveryAction=plans" : "/app/join.cfm");
 homePlannerUrl = landingBasePath & "/app/dashboard.cfm?recoveryAction=planner";
 homeTripAmount = trim(toString(application.oneTripDisplayAmount ?: ""));
@@ -53,7 +54,10 @@ homeOutings = [
               <div><dt><img src="#homeArt#/icons/hero-check-in-desktop.png" alt="">Next <span class="home-nowrap">check-in</span></dt><dd>12:00 PM</dd></div>
             </dl>
           </div>
-          <img class="home-hero-map" src="#homeArt#/maps/hero-route-desktop.png" alt="Planned route and reported GPS trail between Tarpon Springs and Anclote Key.">
+          <picture>
+            <source type="image/webp" srcset="#homeMap#.webp">
+            <img class="home-hero-map" src="#homeMap#.png" width="1672" height="941" alt="Planned route and reported GPS trail between Tarpon Springs and Anclote Key.">
+          </picture>
         </div>
         <p class="home-legend"><span>Planned route</span><span>Reported GPS trail</span></p>
       </aside>
@@ -87,7 +91,12 @@ homeOutings = [
         </header>
         <div class="home-trip-body">
           <h3 id="home-trip-name">Saturday at Anclote Key</h3>
-          <div class="home-trip-map">#fpwHomePicture("maps", "shore-route", "Anclote Key and Tarpon Springs with the planned route, shared GPS trail and last shared position.")#</div>
+          <div class="home-trip-map">
+            <picture>
+              <source type="image/webp" srcset="#homeMap#.webp">
+              <img src="#homeMap#.png" width="1672" height="941" alt="Anclote Key and Tarpon Springs with the planned route, shared GPS trail and last shared position.">
+            </picture>
+          </div>
           <dl class="home-trip-readings">
             <div><dt>#fpwHomePicture("icons", "shore-location")#<span class="home-desktop">Last position shared</span><span class="home-mobile">Last shared</span></dt><dd>10:42 AM</dd></div>
             <div><dt>#fpwHomePicture("icons", "shore-return")#Expected return</dt><dd>3:30 PM</dd></div>

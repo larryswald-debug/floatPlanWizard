@@ -1225,6 +1225,11 @@ button.follow-track-log-row.has-gps:focus-visible,
   gap: 10px;
 }
 
+.composer-photo-input {
+  min-width: 0;
+  width: 100%;
+}
+
 .composer-top {
   display: grid;
   grid-template-columns: 40px 1fr;

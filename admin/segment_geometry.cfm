@@ -262,7 +262,7 @@ isAuthorized = structKeyExists(request, "fpwAdminAuthorization") AND request.fpw
             }
 
             .sg-controls {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
             }
 
             .sg-search-row {

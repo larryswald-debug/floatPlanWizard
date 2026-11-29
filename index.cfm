@@ -443,7 +443,7 @@ fpwHomeJsonLdText = replace(serializeJSON(fpwHomeJsonLd), "</", "<\/", "all");
   </cfif>
   <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/top-nav.css?v=20261128-navigation">
   <cfif request.fpwApprovedHomepage>
-    <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-homepage.css?v=20261126-boating-adventure">
+    <link rel="stylesheet" href="<cfoutput>#landingBasePath#</cfoutput>/assets/css/fpw-homepage.css?v=20261129-hd-map">
   </cfif>
   <style>
     .fpw-member-required-modal {

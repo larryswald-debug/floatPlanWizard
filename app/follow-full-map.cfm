@@ -41,6 +41,10 @@ if (request.fpwBase == "/") {
     }
 
     .follow-full-map-page {
+      --follow-map-gutter: 18px;
+      /* Reserve room for the 4px focus indicator beside a display cutout. */
+      --follow-map-top: max(var(--follow-map-gutter), calc(env(safe-area-inset-top, 0px) + 4px));
+      --follow-map-right: max(var(--follow-map-gutter), calc(env(safe-area-inset-right, 0px) + 4px));
       min-height: 100vh;
     }
 
@@ -49,7 +53,9 @@ if (request.fpwBase == "/") {
       display: flex;
       flex-direction: column;
       gap: 12px;
-      padding: 18px;
+      padding: var(--follow-map-top) var(--follow-map-right)
+        max(var(--follow-map-gutter), env(safe-area-inset-bottom, 0px))
+        max(var(--follow-map-gutter), env(safe-area-inset-left, 0px));
       box-sizing: border-box;
     }
 
@@ -102,8 +108,8 @@ if (request.fpwBase == "/") {
 
     .follow-full-map-actions {
       position: fixed;
-      top: 18px;
-      right: 18px;
+      top: var(--follow-map-top);
+      right: var(--follow-map-right);
       z-index: 1200;
       display: flex;
       flex-direction: column;
@@ -194,22 +200,28 @@ if (request.fpwBase == "/") {
     }
 
     @media (max-width: 740px) {
-      .follow-full-map-shell {
-        padding: 14px;
+      .follow-full-map-page {
+        --follow-map-gutter: 14px;
+        --follow-map-actions-width: min(10rem, 50vw);
       }
 
       .follow-full-map-header {
-        padding-right: 0;
+        /* Keep trip text clear of the fixed Close and Back controls. */
+        padding-right: calc(var(--follow-map-actions-width) + 10px);
         gap: 10px;
+      }
+
+      .follow-full-map-header > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .follow-full-map-actions {
+        width: var(--follow-map-actions-width);
       }
 
       .follow-full-map-title {
         font-size: 24px;
-      }
-
-      .follow-full-map-actions {
-        top: 14px;
-        right: 14px;
       }
 
       .follow-full-map-close {
@@ -219,6 +231,8 @@ if (request.fpwBase == "/") {
       }
 
       .follow-full-map-backlink {
+        max-width: 100%;
+        text-align: center;
         font-size: 13px;
       }
 
