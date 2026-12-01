@@ -1,7 +1,7 @@
 component output="false" {
   remote void function handle(string action="eligibility", string trackingSessionId="") output="true" {
     setting showdebugoutput=false;
-    cfheader(name="Cache-Control",value="no-store, no-cache, must-revalidate");
+    cfheader(name="Cache-Control",value="private, no-store");
     cfcontent(type="application/json; charset=utf-8");
     var response = {};
     var auth = {SUCCESS=false};

@@ -1,6 +1,10 @@
 <cfprocessingdirective pageencoding="utf-8">
 <cfinclude template="../includes/require_auth.cfm">
 <cfset request.fpwAuthAccountHandoff = request.fpwAuthHandoff>
+<cfset accountCompanionDevSite = (
+  structKeyExists(application, "env")
+  AND listFindNoCase("dev,development,local", trim(toString(application.env))) GT 0
+)>
 <cfset accountCreditModelEnabled = (
   structKeyExists(application, "premiumSendCreditModelEnabled")
   AND listFindNoCase("1,true,yes,on", lCase(trim(toString(application.premiumSendCreditModelEnabled)))) GT 0
@@ -245,12 +249,13 @@
       </div>
     </div>
 
-    <cfif fpwRequireAuthUserId EQ 1><div class="col-12">
+    <cfif fpwRequireAuthUserId EQ 1 OR (accountCompanionDevSite AND fpwRequireAuthUserId GT 0)>
+    <div class="col-12">
       <div class="card shadow-sm" id="companionDevicesCard">
         <div class="card-body">
           <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
             <div>
-              <h2 class="h5 mb-1">Companion Devices (coming soon)</h2>
+              <h2 class="h5 mb-1">Companion Devices<cfif NOT accountCompanionDevSite> (coming soon)</cfif></h2>
               <p class="small text-muted mb-0">Pair and manage devices that can use the FPW Companion App.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
@@ -285,7 +290,8 @@
           <div id="companionDevicesList" class="companion-device-list"></div>
         </div>
       </div>
-    </div></cfif>
+    </div>
+    </cfif>
   </div>
 </div>
 

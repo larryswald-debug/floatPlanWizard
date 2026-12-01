@@ -1,5 +1,6 @@
 <cfset activeCruiseV2PreviewRequested = structKeyExists(url, "mode") AND isSimpleValue(url.mode) AND compareNoCase(trim(toString(url.mode)), "preview") EQ 0>
 <cfset request.fpwTripPreview = activeCruiseV2PreviewRequested>
+<cfheader name="Cache-Control" value="private, no-store">
 <cfif activeCruiseV2PreviewRequested>
   <cfheader name="Cache-Control" value="no-store">
   <cfheader name="Referrer-Policy" value="no-referrer">
@@ -3587,6 +3588,18 @@
       .ac-status-btn:not(h1 *):not(h2 *):not(h3 *):not(h4 *):not(h5 *):not(h6 *)) {
       font-size: 0.80rem !important;
     }
+    .ac-gps-sharing { min-width: 0; }
+    .ac-gps-choice { display: flex; align-items: center; justify-content: space-between; gap: .65rem; font-weight: 600; }
+    .ac-gps-choice span { min-width: 0; overflow-wrap: break-word; }
+    .ac-gps-switch { flex: none; min-width: 3.5rem; min-height: 44px; padding: .3rem .7rem; border: 1px solid currentColor; border-radius: 1.4rem; background: transparent; color: var(--text, #e7eef7); font: inherit; cursor: pointer; }
+    .ac-gps-switch[aria-checked="true"] { background: #164a63; color: #e0f5ff; }
+    .ac-gps-switch:disabled { cursor: default; }
+    .ac-gps-sharing button:focus-visible { outline: 2px solid #b2e7ff; outline-offset: 3px; }
+    .ac-gps-sharing p { margin: .3rem 0 0; font-size: .82rem; line-height: 1.4; }
+    .ac-gps-options { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .ac-gps-options button { min-height: 44px; }
+    .ac-gps-sharing [hidden] { display: none; }
+
   </style>
 </head>
 <body<cfif activeCruiseV2PreviewRequested> data-trip-preview="true"</cfif>>
@@ -4316,6 +4329,23 @@
                     <cfset checkStatusOptions = activeCruiseV2Model.checkIn.allowedStatusOptions>
                   </cfif>
 
+                  <cfif !activeCruiseV2PreviewRequested AND activeCruiseV2FloatPlanId GT 0>
+                    <div class="ac-command-section ac-gps-sharing" data-ac-gps-sharing data-trip="#val(activeCruiseV2FloatPlanId)#" data-captain="#val(activeCruiseV2UserId)#">
+                      <div class="ac-gps-choice">
+                        <span id="acGpsShareLabel">Share my latest GPS position on this trip's Follow page</span>
+                        <button type="button" class="ac-gps-switch" role="switch" aria-labelledby="acGpsShareLabel" aria-describedby="acGpsAudience acGpsState" aria-checked="false" data-gps-switch hidden disabled>Loading</button>
+                      </div>
+                      <p id="acGpsAudience">Anyone with a valid invitation link to this trip's Follow page can see your latest shared GPS position.</p>
+                      <p id="acGpsState" role="status" aria-live="polite">Checking GPS sharing status…</p>
+                      <div class="ac-gps-options">
+                        <button type="button" class="ac-v2-note-toggle" data-gps-retry hidden>Retry</button>
+                        <button type="button" class="ac-v2-note-toggle" data-gps-private hidden>Send without sharing</button>
+                        <button type="button" class="ac-v2-note-toggle" data-gps-no-fix hidden>Send without GPS</button>
+                      </div>
+                    </div>
+                  </cfif>
+
+
                   <div class="ac-command-section" aria-label="Check-in status actions">
                     <div class="ac-section-label">Status</div>
                     <cfif arrayLen(checkStatusOptions)>
@@ -4651,6 +4681,7 @@
     <script id="fpwActiveCruiseV2MapPayload" type="application/json">#fpwV2JsonForScript(mapModel)#</script>
     <script id="fpwActiveCruiseV2WeatherPayload" type="application/json">#fpwV2JsonForScript(weatherModel)#</script>
   </cfif>
+  <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/active-cruise-gps-sharing.js?v=gps02"></script></cfif>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/follow/followMap.js?v=20261115-normal-routes-r1"></script>
   <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/shared/route-weather-assist.js?v=20260527-cache-bump"></script></cfif>
@@ -6937,7 +6968,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
     return location;
   }
 
-  function captureCheckInLocation() {
+  function captureCheckInLocation(fresh) {
     return new Promise(function(resolve) {
       if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
         resolve(null);
@@ -6945,7 +6976,8 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
       }
       navigator.geolocation.getCurrentPosition(
         function(position) {
-          resolve(buildPositionLocationPayload(position));
+          if (fresh && (!position || !Number.isFinite(position.timestamp))) { resolve(null); return; }
+          try { resolve(buildPositionLocationPayload(position)); } catch (invalidFix) { resolve(null); }
         },
         function() {
           resolve(null);
@@ -6953,10 +6985,41 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
         {
           enableHighAccuracy: true,
           timeout: 8000,
-          maximumAge: 60000
+          maximumAge: fresh ? 0 : 60000
         }
       );
     });
+  }
+
+  function completeAction(message, requestPayload, buttons, actionName) {
+    if (actionName === 'checkin' && window.FPWAnalytics && typeof window.FPWAnalytics.track === 'function') {
+      const checkInStatus = String(
+        requestPayload.status || requestPayload.tripStatus || requestPayload.currentState || 'checkin'
+      ).trim().toLowerCase().replace(/\s+/g, '_');
+      window.FPWAnalytics.track('check_in_submitted', {
+        check_in_type: checkInStatus || 'checkin',
+        has_location: !!requestPayload.location,
+        source: 'active_cruise'
+      });
+    }
+    setFeedback(message + ' Refreshing view model...', 'is-success');
+    const refreshSelectors = refreshSelectorsForAction(actionName);
+    if (refreshSelectors.length && typeof window.FPWActiveCruiseV2.fetchAndRefresh === 'function') {
+      return window.FPWActiveCruiseV2.fetchAndRefresh({
+        replaceSelectors: refreshSelectors
+      }).then(function() {
+        showRefreshedFeedback(message);
+      }).catch(function() {
+        setFeedback(message + ' The check-in was submitted, but the view could not refresh. Please refresh manually to see the latest data.', 'is-error');
+        restoreButtons(buttons);
+      });
+    }
+    if (refreshSelectors.length) {
+      setFeedback(message + ' The check-in was submitted, but background refresh is unavailable. Please refresh manually to see the latest data.', 'is-error');
+      restoreButtons(buttons);
+      return;
+    }
+    window.location.reload();
   }
 
   function submitAction(endpoint, payload, buttons, actionName) {
@@ -6988,35 +7051,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
         const success = result.ok && (payload.success === true || payload.SUCCESS === true);
         const message = responseMessage(payload, success ? 'Action completed.' : 'Action failed.');
         if (success) {
-          if (actionName === 'checkin' && window.FPWAnalytics && typeof window.FPWAnalytics.track === 'function') {
-            const checkInStatus = String(
-              requestPayload.status || requestPayload.tripStatus || requestPayload.currentState || 'checkin'
-            ).trim().toLowerCase().replace(/\s+/g, '_');
-            window.FPWAnalytics.track('check_in_submitted', {
-              check_in_type: checkInStatus || 'checkin',
-              has_location: !!requestPayload.location,
-              source: 'active_cruise'
-            });
-          }
-          setFeedback(message + ' Refreshing view model...', 'is-success');
-          const refreshSelectors = refreshSelectorsForAction(actionName);
-          if (refreshSelectors.length && typeof window.FPWActiveCruiseV2.fetchAndRefresh === 'function') {
-            return window.FPWActiveCruiseV2.fetchAndRefresh({
-              replaceSelectors: refreshSelectors
-            }).then(function() {
-              showRefreshedFeedback(message);
-            }).catch(function() {
-              setFeedback(message + ' The check-in was submitted, but the view could not refresh. Please refresh manually to see the latest data.', 'is-error');
-              restoreButtons(buttons);
-            });
-          }
-          if (refreshSelectors.length) {
-            setFeedback(message + ' The check-in was submitted, but background refresh is unavailable. Please refresh manually to see the latest data.', 'is-error');
-            restoreButtons(buttons);
-            return;
-          }
-          window.location.reload();
-          return;
+          return completeAction(message, requestPayload, buttons, actionName);
         }
         setFeedback(message, 'is-error');
         restoreButtons(buttons);
@@ -7026,6 +7061,11 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
         restoreButtons(buttons);
       });
   }
+
+  const sharing = window.FPWActiveCruiseGps && window.FPWActiveCruiseGps.bind(panel, {
+    capture: captureCheckInLocation, feedback: setFeedback, restore: restoreButtons,
+    completed: (message, payload) => completeAction(message, payload, panel.querySelectorAll('[data-ac-v2-action]'), 'checkin')
+  });
 
   panel.addEventListener('click', function(event) {
     const button = event.target.closest('[data-ac-v2-action]');
@@ -7064,19 +7104,11 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
     });
 
     if (actionName === 'checkin') {
-      setFeedback('Requesting GPS for this check-in...', '');
-      captureCheckInLocation().then(function(location) {
-        if (location) {
-          payload.location = location;
-          setFeedback('GPS captured with check-in. Submitting check-in...', '');
-        } else {
-          if (Object.prototype.hasOwnProperty.call(payload, 'location')) {
-            delete payload.location;
-          }
-          setFeedback('GPS unavailable; submitting check-in without location.', '');
-        }
-        submitAction(endpoint, payload, buttons, actionName);
-      });
+      if (sharing) sharing.checkin(endpoint, payload);
+      else {
+        setFeedback('The check-in controls could not load. Refresh this page to try again.', 'is-error');
+        restoreButtons(buttons);
+      }
       return;
     }
 

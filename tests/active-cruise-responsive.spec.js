@@ -509,12 +509,22 @@ test("Active Cruise remains shrink-safe and usable across mobile and desktop wid
   console.log(`QA5_WIDTH_PROOF ${JSON.stringify(widthProof)}`);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const subnavLinks = page.locator(".fpw-app-subnav .fpw-app-link");
-  await expect(subnavLinks).toHaveCount(5);
-  await expect(subnavLinks.nth(0)).toHaveAttribute("href", /\/app\/dashboard\.cfm$/);
-  await expect(subnavLinks.nth(1)).toHaveAttribute("href", /\/app\/active-cruise\.cfm$/);
-  await expect(subnavLinks.nth(4)).toHaveAttribute("href", /\/boat-fuel-calculator\/boat-fuel-calculator\.cfm$/);
-  await subnavLinks.nth(4).focus();
+  const workspaceNav = page.getByRole("navigation", { name: "Member workspace navigation" });
+  const expectedLinks = [
+    ["Dashboard", "/app/dashboard.cfm"],
+    ["Active Cruise", "/app/active-cruise.cfm"],
+    ["Monitor", "/app/monitoring.cfm"],
+    ["Weather", "/app/weather.cfm"],
+    ["Fuel Calculator", "/boat-fuel-calculator/"],
+    ["Help for this page", "/app/user-manual.cfm#18-read-active-cruise"]
+  ];
+  const basePath = new URL(baseUrl).pathname;
+  await expect(workspaceNav.getByRole("link")).toHaveText(expectedLinks.map(([label]) => label));
+  for (const [label, path] of expectedLinks) {
+    const link = workspaceNav.getByRole("link", { name: label, exact: true });
+    await expect(link).toHaveAttribute("href", basePath + path);
+  }
+  await workspaceNav.getByRole("link", { name: "Fuel Calculator", exact: true }).focus();
   const focusedSubnavState = await page.evaluate(() => {
     const subnav = document.querySelector(".fpw-app-subnav-inner");
     const focused = document.activeElement;

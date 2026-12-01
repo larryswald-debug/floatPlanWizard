@@ -13,7 +13,24 @@
     <cfargument name="payload" type="struct" required="true">
     <cfargument name="requestContext" type="struct" required="false" default="#structNew()#">
     <cfscript>
-      var validation = validatePayload(arguments.payload);
+      var deferred = structKeyExists(arguments.payload,"publicationIntent");
+      var tagged = deferred || structKeyExists(arguments.payload,"sharingPeriodId");
+      var checkin = arguments.payload;
+      var location = readStruct(checkin,"location");
+      var gps = {};
+      var admission = {};
+      var gpsDisposition = "";
+      if (tagged) {
+        // A declined sharing attachment must never block a captain's operational check-in.
+        checkin = duplicate(arguments.payload);
+        structDelete(checkin,"location");
+        try {
+          gps = validateLocation(location);
+        } catch (any malformedAttachment) {
+          gps = {SUCCESS=false};
+        }
+      }
+      var validation = validatePayload(checkin);
       var activePlan = {};
       var tripAccessGate = {};
       var lockedTripAccessGate = {};
@@ -31,6 +48,14 @@
         return validation;
       }
 
+      validation.companionDeviceId = readNumber(arguments.requestContext, "companionDeviceId");
+
+      if (deferred) {
+        if (!validation.companionDeviceId || structKeyExists(arguments.payload,"sharingPeriodId") ||
+            !isSimpleValue(arguments.payload.publicationIntent)) return errorResponse("INVALID_MOBILE_OPERATION","Invalid GPS reporting operation.",true);
+        return submitDeferredManual(arguments.userId,arguments.payload,validation,gps,arguments.requestContext);
+      }
+
       tripAccessGate = createApiComponent("MemberAccessGateService")
         .init(variables.datasource)
         .requireTripOperationalAccess(arguments.userId, validation.floatPlanId);
@@ -45,19 +70,36 @@
 
       validation.routeInstanceId = readNumber(activePlan, "routeInstanceId");
       validation.legOrder = readNumber(activePlan, "legOrder");
-      validation.companionDeviceId = readNumber(arguments.requestContext, "companionDeviceId");
-
       existingEvent = getCompanionEvent(arguments.userId, validation.mobileSubmissionId);
       if (readNumber(existingEvent, "id") GT 0) {
-        return handleExistingEvent(arguments.userId, existingEvent);
+        return handleExistingEvent(arguments.userId, existingEvent, tagged);
       }
 
       transaction {
+        if (tagged) {
+          var sharing = createApiComponent("FollowGpsSharingService").init(variables.datasource);
+          sharing.lockCaptain(arguments.userId);
+        }
         lockedTripAccessGate = createApiComponent("MemberAccessGateService")
           .init(variables.datasource)
           .requireTripOperationalAccessForUpdate(arguments.userId, validation.floatPlanId);
         if (structKeyExists(lockedTripAccessGate, "allowed") AND lockedTripAccessGate.allowed) {
+          if (tagged) {
+            gpsDisposition = "INVALID_LOCATION";
+            if (gps.SUCCESS && isNumeric(gps.latitude) && isNumeric(gps.longitude)) {
+              admission = sharing.admit(arguments.userId,validation.floatPlanId,validation.routeInstanceId,validation.companionDeviceId,
+                "MANUAL_COMPANION",arguments.payload.sharingPeriodId,readString(location,"capturedAtUtc"));
+              gpsDisposition = admission.SUCCESS ? "ACCEPTED" : admission.error;
+              if (admission.SUCCESS) {
+                for (var field in ["latitude","longitude","gpsAccuracyMeters","gpsAltitudeMeters","speedKnots","headingDegrees"]) validation[field]=gps[field];
+                validation.locationCapturedAtUtc=gps.capturedAtUtc;
+              }
+            }
+          }
           insertedEvent = insertReceivedEvent(arguments.userId, validation);
+          if (insertedEvent.SUCCESS && structKeyExists(admission,"SUCCESS") && admission.SUCCESS) {
+            sharing.recordSource(admission=admission,mobileId=insertedEvent.id);
+          }
         }
       }
       if (!structKeyExists(lockedTripAccessGate, "allowed") OR !lockedTripAccessGate.allowed) {
@@ -66,7 +108,7 @@
       if (structKeyExists(insertedEvent, "DUPLICATE") AND insertedEvent.DUPLICATE) {
         existingEvent = getCompanionEvent(arguments.userId, validation.mobileSubmissionId);
         if (readNumber(existingEvent, "id") GT 0) {
-          return handleExistingEvent(arguments.userId, existingEvent);
+          return handleExistingEvent(arguments.userId, existingEvent, tagged);
         }
         return errorResponse("DUPLICATE_RACE_UNRESOLVED", "A duplicate mobile submission could not be resolved.", true);
       }
@@ -81,12 +123,18 @@
         "checkinContext" = validation.checkinContext
       };
 
+      if (structKeyExists(admission,"SUCCESS") && admission.SUCCESS) canonicalPayload.followGpsMobileEventId=insertedEvent.id;
       canonicalResponse = callCanonicalCheckin(arguments.userId, canonicalPayload, arguments.requestContext);
       if (isSuccessPayload(canonicalResponse)) {
-        markEventProcessed(insertedEvent.id);
+        transaction {
+          markEventProcessed(insertedEvent.id);
+          if (structKeyExists(canonicalPayload,"followGpsMobileEventId") && structKeyExists(canonicalResponse,"canonicalCheckinId")) {
+            sharing.linkProcessedManual(insertedEvent.id,canonicalResponse.canonicalCheckinId);
+          }
+        }
         refreshedModel = createApiComponent("CompanionViewModelService").init(variables.datasource)
           .getCurrentActiveCompanionModel(arguments.userId);
-        return {
+        var delivered = {
           "SUCCESS" = true,
           "success" = true,
           "AUTH" = true,
@@ -95,6 +143,8 @@
           "MESSAGE" = "Check-in recorded.",
           "companion" = refreshedModel
         };
+        if (tagged) delivered["gpsDisposition"]=gpsDisposition;
+        return delivered;
       }
 
       markEventFailed(insertedEvent.id, canonicalErrorMessage(canonicalResponse));
@@ -114,6 +164,78 @@
         ]),
         "canonical" = canonicalResponse
       };
+    </cfscript>
+  </cffunction>
+
+  <cffunction name="submitDeferredManual" access="private" returntype="struct" output="false">
+    <cfargument name="userId" type="numeric" required="true">
+    <cfargument name="body" type="struct" required="true">
+    <cfargument name="validation" type="struct" required="true">
+    <cfargument name="gps" type="struct" required="true">
+    <cfargument name="requestContext" type="struct" required="true">
+    <cfscript>
+      var v=arguments.validation;
+      var data=arguments.body;
+      var sharing=createApiComponent("FollowGpsSharingService").init(variables.datasource);
+      var receipts=createApiComponent("WebCheckinSubmissionService");
+      var key="fpw:mobile:" & lCase(hash(arguments.userId & "|" & lCase(v.mobileSubmissionId),"SHA-256"));
+      var digest="";
+      try {
+        digest=lCase(hash(v.companionDeviceId & "|" & v.mobileSubmissionId & "|" & receipts.digest(data),"SHA-256"));
+      } catch(any malformed) { return receipts.denied("INVALID_MOBILE_OPERATION",400); }
+      var response={}; var notify=false; var replay=false;
+      transaction isolation="read_committed" {
+        sharing.lockCaptain(arguments.userId);
+        var existing=receipts.readReceipt(key,arguments.userId,v.floatPlanId,digest);
+        if (existing.found) {
+          if (structKeyExists(existing,"error")) return existing.error;
+          response=receipts.outcome(existing.receipt);
+          notify=existing.receipt.notification=="PENDING"; replay=true;
+        } else {
+          if (readNumber(getCompanionEvent(arguments.userId,v.mobileSubmissionId),"id"))
+            return receipts.denied("SUBMISSION_PAYLOAD_CONFLICT");
+          var gate=createApiComponent("MemberAccessGateService").init(variables.datasource)
+            .requireTripOperationalAccessForUpdate(arguments.userId,v.floatPlanId);
+          if (!gate.allowed) return gate.response;
+          var active=validateActivePlan(arguments.userId,v.floatPlanId);
+          if (!active.SUCCESS) return active;
+          v.routeInstanceId=readNumber(active,"routeInstanceId");v.legOrder=readNumber(active,"legOrder");
+          var disposition="NO_LOCATION"; var admission={};
+          if (structKeyExists(data,"location")) {
+            disposition="INVALID_LOCATION";
+            if (arguments.gps.SUCCESS && isNumeric(arguments.gps.latitude) && isNumeric(arguments.gps.longitude)) {
+              admission=sharing.finalizeMobileIntent(arguments.userId,v.companionDeviceId,v.floatPlanId,v.mobileSubmissionId,
+                v.status,data.publicationIntent,readString(data.location,"capturedAtUtc"));
+              disposition=admission.SUCCESS ? "ACCEPTED" : admission.error;
+              if (admission.SUCCESS) {
+                for (var field in ["latitude","longitude","gpsAccuracyMeters","gpsAltitudeMeters","speedKnots","headingDegrees"])
+                  v[field]=arguments.gps[field];
+                v.locationCapturedAtUtc=arguments.gps.capturedAtUtc;
+              }
+            }
+          }
+          var inserted=insertReceivedEvent(arguments.userId,v);
+          if (!inserted.SUCCESS) {transaction action="rollback";return receipts.denied("MOBILE_CHECKIN_UNCONFIRMED",503);}
+          var canonical=callCanonicalCheckin(arguments.userId,{floatPlanId=v.floatPlanId,status=v.status,note=v.note,
+            checkinContext=v.checkinContext,followGpsMobileEventId=inserted.id,mobileSubmissionKey=key},arguments.requestContext);
+          if (!isSuccessPayload(canonical) || !readNumber(canonical,"canonicalCheckinId")) {
+            transaction action="rollback";
+            return isSuccessPayload(canonical) ? receipts.denied("MOBILE_CHECKIN_UNCONFIRMED",503) : canonical;
+          }
+          markEventProcessed(inserted.id);
+          if (structKeyExists(admission,"SUCCESS") && admission.SUCCESS)
+            sharing.recordSource(admission=admission,mobileId=inserted.id,eventId=canonical.canonicalCheckinId);
+          response={"SUCCESS"=true,"AUTH"=true,"eventId"=inserted.id,"MESSAGE"="Check-in recorded.","gpsDisposition"=disposition};
+          notify=v.status=="Assistance Needed";
+          receipts.saveReceipt(canonical.canonicalCheckinId,{"digest"=digest,"notification"=notify ? "PENDING" : "NONE","result"=response});
+        }
+      }
+      if (notify) response=receipts.assistance(key,arguments.userId,v.floatPlanId,digest,v.note);
+      if (isSuccessPayload(response)) {
+        response["duplicate"]=replay;
+        response["companion"]=createApiComponent("CompanionViewModelService").init(variables.datasource).getCurrentActiveCompanionModel(arguments.userId);
+      }
+      return response;
     </cfscript>
   </cffunction>
 
@@ -492,10 +614,15 @@
   <cffunction name="handleExistingEvent" access="private" returntype="struct" output="false">
     <cfargument name="userId" type="numeric" required="true">
     <cfargument name="eventRow" type="struct" required="true">
+    <cfargument name="tagged" type="boolean" required="true">
     <cfscript>
       var processStatus = readString(arguments.eventRow, "processStatus");
       var refreshedModel = {};
 
+      if (arguments.tagged && processStatus=="RECEIVED" &&
+          createApiComponent("FollowGpsSharingService").init(variables.datasource).reconcileManualRetry(arguments.userId,arguments.eventRow.id)) {
+        processStatus="PROCESSED";
+      }
       if (compareNoCase(processStatus, "PROCESSED") EQ 0) {
         refreshedModel = createApiComponent("CompanionViewModelService").init(variables.datasource)
           .getCurrentActiveCompanionModel(arguments.userId);

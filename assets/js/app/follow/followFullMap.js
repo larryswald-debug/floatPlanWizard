@@ -133,7 +133,9 @@
       throw new Error("Follow map renderer is unavailable.");
     }
 
-    state.mapInstance = api.initFollowMap("followFullMap", {});
+    state.mapInstance = api.initFollowMap("followFullMap", window.FPWFollowReportedGps ? {
+      tileOptions: {maxZoom: 18, attribution: "&copy; OpenStreetMap", referrerPolicy: "origin"}
+    } : {});
     if (
       state.source === "active-cruise" &&
       window.FPW &&
@@ -235,6 +237,9 @@
           : "Viewing the planned Follow route and estimated route progress in a dedicated window."
       );
       renderMap(res.map || {});
+      if (window.FPWFollowReportedGps) {
+        window.FPWFollowReportedGps.start(state.mapInstance, stream, state.token);
+      }
       setStatus("Any route-progress marker shown is estimated. FPW is not continuous live vessel tracking. Close this window with the X above, or use Back to Follow Page.");
       return res;
     });

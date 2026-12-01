@@ -20,7 +20,7 @@
 
         <cflog
             file="fpw-upload-debug"
-            text="ENTER handle(): method=#cgi.request_method#, contentType=#cgi.content_type#, query=#cgi.query_string#">
+            text="ENTER handle(): method=#cgi.request_method#, contentType=#cgi.content_type#">
         <cftry>
             <cfset var contentTypeVal = structKeyExists(cgi, "content_type") ? lCase(toString(cgi.content_type)) : "">
             <cfset var isMultipartRequest = findNoCase("multipart/form-data", contentTypeVal) GT 0>
@@ -197,7 +197,7 @@
     <cffunction name="ownerCreatePostWithMedia" access="remote" returntype="void" output="true">
         <cflog
             file="fpw-upload-debug"
-            text="ENTER ownerCreatePostWithMedia(): method=#cgi.request_method#, contentType=#cgi.content_type#, query=#cgi.query_string#">
+            text="ENTER ownerCreatePostWithMedia(): method=#cgi.request_method#, contentType=#cgi.content_type#">
         <cfset var currentUserId = resolveSessionUserId()>
         <cfset var streamIdVal = val(structKeyExists(form, "stream_id") ? form.stream_id : 0)>
         <cfset var bodyTextVal = trim(toString(structKeyExists(form, "body") ? form.body : ""))>
@@ -7675,7 +7675,6 @@
             var i = 0;
             var rawPayload = "";
             var payload = {};
-            var location = {};
             var localLabel = "";
             var occurredUtc = "";
             var sourceVal = "";
@@ -7692,7 +7691,7 @@
 
             try {
                 q = queryExecute(
-                    "SELECT event_status, occurred_at_utc, source, latitude, longitude, payload_json
+                    "SELECT event_status, occurred_at_utc, source, payload_json
                      FROM floatplan_events
                      WHERE floatplan_id = :floatPlanId
                        AND user_id = :userId
@@ -7725,7 +7724,8 @@
                     }
                 }
 
-                location = buildFollowTrackLogLocation(payload, q.latitude[i], q.longitude[i]);
+                // GPS-01: historical check-in payloads have no follower publication consent.
+                // The captain's operational status and time remain available to the existing log.
                 occurredUtc = (isNull(q.occurred_at_utc[i]) ? "" : formatUtcDate(q.occurred_at_utc[i]));
                 localLabel = (isNull(q.occurred_at_utc[i]) ? "" : formatVoyageUtcDisplayLabel(q.occurred_at_utc[i], arguments.timeZoneId));
                 if (!len(localLabel) AND !isNull(q.occurred_at_utc[i])) {
@@ -7739,16 +7739,13 @@
                     "statusLabel"=formatFollowTrackLogStatusLabel(q.event_status[i], payload),
                     "occurredAtUtc"=occurredUtc,
                     "occurredAtLocalLabel"=localLabel,
-                    "hasGps"=location.hasGps,
-                    "latitude"=location.latitude,
-                    "longitude"=location.longitude,
-                    "coordinateLabel"=location.coordinateLabel,
+                    "hasGps"=false,
+                    "latitude"="",
+                    "longitude"="",
+                    "coordinateLabel"="",
                     "sourceLabel"=(sourceVal EQ "active_cruise_checkin" ? "Captain check-in" : "")
                 };
                 arrayAppend(out.entries, entry);
-                if (location.hasGps) {
-                    out.gpsCount = out.gpsCount + 1;
-                }
             }
 
             out.count = arrayLen(out.entries);

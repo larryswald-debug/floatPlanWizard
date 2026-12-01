@@ -1,4 +1,5 @@
 <cfprocessingdirective pageencoding="utf-8">
+<cfinclude template="../includes/follow_reported_gps.cfm">
 <cfscript>
 request.fpwBase = getDirectoryFromPath(cgi.script_name);
 request.fpwBase = reReplace(request.fpwBase, "/app/?$", "");
@@ -254,6 +255,7 @@ if (request.fpwBase == "/") {
         <p class="follow-full-map-kicker">Follow Full Map</p>
         <h1 class="follow-full-map-title" id="followFullMapTitle">Loading route map…</h1>
         <p class="follow-full-map-subtitle" id="followFullMapSubtitle">Opening the planned route map in a dedicated window.</p>
+        <cfif fpwReportedGpsMap><div id="followReportedGps" class="follow-full-map-subtitle" hidden></div></cfif>
       </div>
     </header>
 
@@ -270,6 +272,7 @@ if (request.fpwBase == "/") {
   <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/maps/leaflet-noaa-waypoint-map.js?v=20260526-cache-bump"></script>
   <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/maps/fpw-weather-overlays.js?v=20260526-cache-bump"></script>
   <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followMap.js?v=20261115-normal-routes-r1"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followFullMap.js?v=20260903-completed-contact"></script>
+  <cfif fpwReportedGpsMap><script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followReportedGps.js?v=20261201-1"></script></cfif>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followFullMap.js?v=20261201-gps"></script>
 </body>
 </html>

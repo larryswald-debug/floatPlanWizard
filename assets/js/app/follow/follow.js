@@ -1381,6 +1381,10 @@
   }
 
   function renderPositionSafety(payload) {
+    if (window.FPWFollowReportedGps && !state.isPreview && state.token && state.stream && state.stream.privacy_mode === "invite") {
+      setHookText("map-position-note", "The route-progress marker shows an estimate based on the planned route.");
+      return;
+    }
     var trackLog = (payload && payload.trackLog && typeof payload.trackLog === "object") ? payload.trackLog : {};
     var entries = Array.isArray(trackLog.entries) ? trackLog.entries : [];
     var latestGpsEntry = null;
@@ -1670,8 +1674,8 @@
 
     if (!api || typeof api.initFollowMap !== "function") return;
 
-    // Scope the approved origin-only exception to OSM preview tile images.
-    api.initFollowMap("followMap", state.isPreview ? {
+    // Tile services need the site origin, never the invitation URL.
+    var map = api.initFollowMap("followMap", state.isPreview || window.FPWFollowReportedGps ? {
       tileUrl: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
       tileOptions: { maxZoom: 18, attribution: "&copy; OpenStreetMap", referrerPolicy: "origin" }
     } : {});
@@ -1685,6 +1689,9 @@
         current.lng,
         "Estimated route progress: " + String(current.label || "planned route point")
       );
+    }
+    if (window.FPWFollowReportedGps && !state.isPreview) {
+      window.FPWFollowReportedGps.start(map, state.stream, state.token);
     }
   }
 

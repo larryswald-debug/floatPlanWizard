@@ -6,7 +6,7 @@
         <cfargument name="floatPlanId" type="any" required="false">
         <cfsetting enablecfoutputonly="true" showdebugoutput="false">
         <cfcontent type="application/json; charset=utf-8">
-        <cfheader name="Cache-Control" value="no-store, no-cache, must-revalidate">
+        <cfheader name="Cache-Control" value="private, no-store">
 
         <cftry>
             <cfset var userStruct = {} >
@@ -48,6 +48,20 @@
                 <cfset actionName = lcase(trim(url.action))>
             <cfelseif structKeyExists(body, "action") AND len(trim(body.action))>
                 <cfset actionName = lcase(trim(body.action))>
+            </cfif>
+
+            <cfif actionName EQ "checkin" AND structKeyExists(body,"status") AND isSimpleValue(body.status)>
+                <cfset body.status = trim(toString(body.status))>
+            </cfif>
+            <cfif actionName EQ "checkin" AND (structKeyExists(body,"webSubmissionId") OR structKeyExists(body,"publicationIntent") OR structKeyExists(body,"sharingPeriodId") OR
+                (structKeyExists(body,"status") AND isSimpleValue(body.status) AND listFindNoCase("On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night",body.status)))>
+                <cfset var webGuard = createObject("component",resolveApiV1ComponentPath("AuthRequestGuardService")).validateMutation(body)>
+                <cfif NOT webGuard.allowed>
+                    <cfheader statuscode="#webGuard.statusCode#"><cfoutput>#serializeJSON({SUCCESS=false,ERROR=webGuard.code})#</cfoutput><cfreturn>
+                </cfif>
+                <cfset var webResult = submitWebCheckin(userId,body)>
+                <cfif structKeyExists(webResult,"httpStatus")><cfheader statuscode="#webResult.httpStatus#"><cfset structDelete(webResult,"httpStatus")></cfif>
+                <cfoutput>#serializeJSON(webResult)#</cfoutput><cfreturn>
             </cfif>
 
             <cfif listFindNoCase("checkin,savecaptainlogentry,updatedailystart,adddelay,cleardelay,updateactivepace,updatepace,completeleg,startnextleg,cancel", actionName) GT 0>
@@ -304,8 +318,9 @@
                             </cfcatch>
                         </cftry>
                     <cfelseif NOT sendResult.SUCCESS
-                        AND structKeyExists(sendResult, "ERROR")
-                        AND sendResult.ERROR EQ "PREMIUM_SEND_ACCESS_REQUIRED">
+                        AND structKeyExists(sendResult, "errorCode")
+                        AND isSimpleValue(sendResult.errorCode)
+                        AND sendResult.errorCode EQ "PREMIUM_SEND_ACCESS_REQUIRED">
                         <cftry>
                             <cfset createObject("component", "fpw.includes.ProductEventService").init("fpw").recordEvent(
                                 userId = userId,
@@ -462,7 +477,9 @@
                         <cfoutput>#serializeJSON(arrivedCheckinResult)#</cfoutput>
                     <cfelseif len(checkinStatus) OR structKeyExists(body, "note")>
                         <cfset var checkinLocation = (structKeyExists(body, "location") ? body.location : "")>
-                        <cfset var cruiseCheckinResult = submitActiveCruiseCheckIn(userId, checkinId, checkinStatus, checkinNote, checkinContext, checkinLocation)>
+                        <cfset var followGps = {}>
+                        <cfset var cruiseCheckinResult = submitActiveCruiseCheckIn(userId, checkinId, checkinStatus, checkinNote, checkinContext, checkinLocation, followGps)>
+                        <cfset structDelete(cruiseCheckinResult,"canonicalCheckinId")>
                         <cfif structKeyExists(cruiseCheckinResult, "success") AND NOT structKeyExists(cruiseCheckinResult, "SUCCESS")>
                             <cfset cruiseCheckinResult.SUCCESS = cruiseCheckinResult.success>
                         </cfif>
@@ -3815,7 +3832,13 @@
                 return companionTripAccessGate.response;
             }
 
-            cruiseCheckinResult = submitActiveCruiseCheckIn(arguments.userId, checkinId, checkinStatus, checkinNote, checkinContext);
+            var followGps = {};
+            if (structKeyExists(arguments.payload,"followGpsMobileEventId")) followGps.mobileEventId=arguments.payload.followGpsMobileEventId;
+            if (structKeyExists(arguments.payload,"mobileSubmissionKey")) {
+                followGps.submissionKey=arguments.payload.mobileSubmissionKey;
+                followGps.publication=false;
+            }
+            cruiseCheckinResult = submitActiveCruiseCheckIn(arguments.userId, checkinId, checkinStatus, checkinNote, checkinContext, "", followGps);
             if (structKeyExists(cruiseCheckinResult, "success") AND !structKeyExists(cruiseCheckinResult, "SUCCESS")) {
                 cruiseCheckinResult.SUCCESS = cruiseCheckinResult.success;
             }
@@ -6920,6 +6943,91 @@
         </cfscript>
     </cffunction>
 
+    <cffunction name="submitWebCheckin" access="private" returntype="struct" output="false">
+        <cfargument name="userId" type="numeric" required="true">
+        <cfargument name="body" type="struct" required="true">
+        <cfscript>
+            var b=arguments.body;
+            var web=createObject("component",resolveApiV1ComponentPath("WebCheckinSubmissionService"));
+            var sharing=createObject("component",resolveApiV1ComponentPath("FollowGpsSharingService")).init("fpw");
+            if (!structKeyExists(b,"webSubmissionId") || !web.validId(b.webSubmissionId)) return web.denied("WEB_SUBMISSION_ID_REQUIRED",400);
+            if (structKeyExists(b,"reconcileOnly")) {
+                if (serializeJSON(b.reconcileOnly)!="true" || !structKeyExists(b,"floatPlanId") || !isSimpleValue(b.floatPlanId) ||
+                    !reFind("^[1-9][0-9]{0,9}$",toString(b.floatPlanId))) return web.denied("INVALID_WEB_CHECKIN",400);
+                for (var readKey in b) if (!listFindNoCase("floatPlanId,webSubmissionId,reconcileOnly,csrfToken",readKey)) return web.denied("INVALID_WEB_CHECKIN",400);
+                return web.reconcile(arguments.userId,val(b.floatPlanId),"fpw:web-checkin:" & lCase(b.webSubmissionId));
+            }
+            for (var key in b) {
+                if (!listFindNoCase("webSubmissionId,floatPlanId,status,note,checkinContext,location,publicationIntent,csrfToken",key) ||
+                    (key!="location" && !isSimpleValue(b[key]))) return web.denied("INVALID_WEB_CHECKIN",400);
+            }
+            if (!structKeyExists(b,"floatPlanId") || !reFind("^[1-9][0-9]{0,9}$",toString(b.floatPlanId)) || val(b.floatPlanId)>2147483647 ||
+                !structKeyExists(b,"status") || !listFindNoCase("On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night",b.status)) return web.denied("INVALID_WEB_CHECKIN",400);
+            var trip=val(b.floatPlanId);
+            var submission="fpw:web-checkin:" & lCase(b.webSubmissionId);
+            var fingerprint="";
+            try {fingerprint=web.digest(b);} catch(any malformed) {return web.denied("INVALID_WEB_CHECKIN",400);}
+            var note=structKeyExists(b,"note") ? toString(b.note) : "";
+            var ctx=structKeyExists(b,"checkinContext") ? toString(b.checkinContext) : "";
+            var location=structKeyExists(b,"location") ? b.location : "";
+            var wantsPublication=structKeyExists(b,"publicationIntent");
+            var response={};
+            var accepted={};
+            var needsMail=false;
+            try {
+                transaction isolation="read_committed" {
+                    sharing.lockCaptain(arguments.userId);
+                    var stored=web.readReceipt(submission,arguments.userId,trip,fingerprint);
+                    if (stored.found) {
+                        if (structKeyExists(stored,"error")) return stored.error;
+                        response=web.outcome(stored.receipt);
+                        needsMail=stored.receipt.notification=="PENDING";
+                    } else {
+                        var active=resolveCanonicalActiveFloatPlan(arguments.userId,trip);
+                        if (!active.SUCCESS) return web.denied("TRIP_UNAVAILABLE",403);
+                        var access=getMemberAccessGateService().requireTripOperationalAccessForUpdate(arguments.userId,trip);
+                        if (!access.allowed) {
+                            access.response["recorded"]=false;
+                            return access.response;
+                        }
+                        if (wantsPublication) {
+                            var fix=validateActiveCruiseCheckinLocation(location);
+                            if (!fix.SUCCESS || !fix.hasLocation) return web.denied("GPS_FIX_REQUIRED",422);
+                            accepted=sharing.finalizeWebIntent(arguments.userId,trip,lCase(b.webSubmissionId),b.status,b.publicationIntent,
+                                readActiveCruiseLocationString(location,"capturedAtUtc"));
+                            if (!accepted.SUCCESS) {
+                                transaction action="rollback";
+                                return web.denied(accepted.error,accepted.httpStatus);
+                            }
+                        }
+                        response=submitActiveCruiseCheckIn(arguments.userId,trip,b.status,note,ctx,location,
+                            {submissionKey=submission,publication=wantsPublication});
+                        if (!response.SUCCESS) {
+                            transaction action="rollback";
+                            response["recorded"]=false;
+                            return response;
+                        }
+                        if (!structKeyExists(response,"canonicalCheckinId") || !val(response.canonicalCheckinId))
+                            throw(type="FPW.CanonicalWebCheckinRequired",message="Missing canonical check-in.");
+                        var eventId=response.canonicalCheckinId;
+                        structDelete(response,"canonicalCheckinId");
+                        if (wantsPublication) {
+                            sharing.recordSource(accepted,0,0,eventId);
+                            response["gpsDisposition"]="ACCEPTED";
+                        }
+                        needsMail=b.status=="Assistance Needed";
+                        web.saveReceipt(eventId,{"digest"=fingerprint,"notification"=needsMail ? "PENDING" : "NONE","result"=response});
+                    }
+                }
+            } catch(any interrupted) {
+                // A lost commit acknowledgement has unknown delivery. The client must retain its ID.
+                return {"SUCCESS"=false,"ERROR"="WEB_CHECKIN_UNCONFIRMED","httpStatus"=503};
+            }
+            if (needsMail) return web.assistance(submission,arguments.userId,trip,fingerprint,note);
+            return response;
+        </cfscript>
+    </cffunction>
+
     <cffunction name="submitActiveCruiseCheckIn" access="private" returntype="struct" output="false">
         <cfargument name="userId" type="numeric" required="true">
         <cfargument name="floatPlanId" type="numeric" required="true">
@@ -6927,6 +7035,7 @@
         <cfargument name="note" type="string" required="false" default="">
         <cfargument name="checkinContext" type="string" required="false" default="">
         <cfargument name="location" type="any" required="false" default="">
+        <cfargument name="followGps" type="struct" required="false" default="#structNew()#">
         <cfscript>
             var result = { "success" = false };
             var allowedStatuses = "On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night";
@@ -6976,6 +7085,7 @@
             var activeCruiseCapturedAtDriftMinutes = 0;
             var lockedAccessGate = {};
             var checkinUpdateResult = {};
+            var stableWeb = structKeyExists(arguments.followGps,"submissionKey");
 
             if (arguments.floatPlanId LTE 0) {
                 result.SUCCESS = false;
@@ -7001,12 +7111,19 @@
                 return result;
             }
 
-            activeCruiseLocation = validateActiveCruiseCheckinLocation(arguments.location);
+            try {
+                activeCruiseLocation = validateActiveCruiseCheckinLocation(arguments.location);
+            } catch (any malformedAttachment) {
+                if (!structKeyExists(arguments.followGps,"periodId")) rethrow;
+                activeCruiseLocation = {SUCCESS=false};
+            }
             if (
                 !structKeyExists(activeCruiseLocation, "SUCCESS")
                 OR activeCruiseLocation.SUCCESS NEQ true
             ) {
-                return activeCruiseLocation;
+                if (!structKeyExists(arguments.followGps,"periodId")) return activeCruiseLocation;
+                activeCruiseLocation = {hasLocation=false};
+                result["gpsDisposition"]="INVALID_LOCATION";
             }
 
             qPlan = queryExecute(
@@ -7184,6 +7301,9 @@
             }
 
             transaction {
+                if (structKeyExists(arguments.followGps,"periodId")) {
+                    createObject("component",resolveApiV1ComponentPath("FollowGpsSharingService")).init(ds).lockCaptain(arguments.userId);
+                }
                 lockedAccessGate = getMemberAccessGateService().requireTripOperationalAccessForUpdate(
                     arguments.userId,
                     arguments.floatPlanId
@@ -7376,7 +7496,8 @@
                     ) {
                         canonicalPayload.location = duplicate(activeCruiseLocation.location);
                         activeCruiseCapturedAtRaw = readActiveCruiseLocationString(canonicalPayload.location, "capturedAtUtc");
-                        if (len(activeCruiseCapturedAtRaw)) {
+                        if (stableWeb && arguments.followGps.publication) canonicalPayload.location.capturedAtUtc=readActiveCruiseLocationString(arguments.location,"capturedAtUtc");
+                        else if (len(activeCruiseCapturedAtRaw) && !structKeyExists(arguments.followGps,"periodId")) {
                             activeCruiseCapturedAt = parseActiveCruiseUtcDate(activeCruiseCapturedAtRaw);
                             if (
                                 structKeyExists(activeCruiseCapturedAt, "SUCCESS")
@@ -7403,8 +7524,12 @@
                             : 0
                         ),
                         sourcePostId = voyagePostId,
+                        followGps = arguments.followGps,
                         payload = canonicalPayload
                     );
+                    if (stableWeb && (!canonicalActivityResult.SUCCESS || canonicalActivityResult.SKIPPED)) throw(type="FPW.CanonicalWebCheckinRequired",message="Canonical check-in was not created.");
+                    if (structKeyExists(canonicalActivityResult,"gpsDisposition")) result["gpsDisposition"]=canonicalActivityResult.gpsDisposition;
+                    if (structKeyExists(canonicalActivityResult,"canonicalCheckinId")) result["canonicalCheckinId"]=canonicalActivityResult.canonicalCheckinId;
                     if (
                         !structKeyExists(canonicalActivityResult, "SUCCESS")
                         OR canonicalActivityResult.SUCCESS NEQ true
@@ -7416,6 +7541,7 @@
                         );
                     }
                 } catch (any canonicalActivityErr) {
+                    if (stableWeb) rethrow;
                     writeLog(
                         file = "fpw-canonical-activity",
                         type = "warning",
@@ -7428,7 +7554,7 @@
             result.SUCCESS = true;
             result.AUTH = true;
             result.MESSAGE = "Check-in recorded.";
-            if (monitoringStatusVal EQ "NEED_ATTENTION") {
+            if (!stableWeb && monitoringStatusVal EQ "NEED_ATTENTION") {
                 qUpdatedPlan = queryExecute(
                     "SELECT checkedInAt
                      FROM floatplans
@@ -7584,7 +7710,7 @@
         <cfargument name="source" type="struct" required="true">
         <cfargument name="key" type="string" required="true">
         <cfscript>
-            if (!structKeyExists(arguments.source, arguments.key) OR isNull(arguments.source[arguments.key])) {
+            if (!structKeyExists(arguments.source, arguments.key) OR isNull(arguments.source[arguments.key]) OR !isSimpleValue(arguments.source[arguments.key])) {
                 return "";
             }
             return trim(toString(arguments.source[arguments.key]));

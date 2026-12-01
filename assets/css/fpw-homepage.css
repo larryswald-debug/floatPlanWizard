@@ -60,6 +60,7 @@ body.fpw-home-approved {
 .home-hero-copy { width: calc(340 * var(--home-unit)); }
 .home-hero .home-eyebrow { color: #ffd04d; font-size: calc(10.2 * var(--home-unit)); }
 .home-hero h1 { font-size: calc(24.5 * var(--home-unit)); font-weight: 700; line-height: 1.025; margin: calc(5 * var(--home-unit)) 0 calc(4 * var(--home-unit)); letter-spacing: -.017em; }
+.home-hero h1 .fpw-hero-headline-highlight { color: #53D8D5; }
 .home-hero-intro { max-width: calc(323 * var(--home-unit)); font-size: calc(10.65 * var(--home-unit)); line-height: 1.25; }
 .home-hero-actions { display: flex; gap: calc(8 * var(--home-unit)); margin-top: calc(8 * var(--home-unit)); }
 .home-hero-actions .home-button { min-height: calc(26 * var(--home-unit)); box-shadow: 0 calc(2 * var(--home-unit)) calc(4 * var(--home-unit)) #031c31; border-radius: calc(6 * var(--home-unit)); }

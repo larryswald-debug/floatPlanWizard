@@ -17,8 +17,12 @@
         <cfargument name="monitoringId" type="numeric" required="false" default="0">
         <cfargument name="sourcePostId" type="numeric" required="false" default="0">
         <cfargument name="payload" type="struct" required="false" default="#structNew()#">
+        <cfargument name="followGps" type="struct" required="false" default="#structNew()#">
         <cfscript>
             var out = { SUCCESS = false, SKIPPED = false, EVENTS = [], SEGMENTS = [] };
+            var tagged=structKeyExists(arguments.followGps,"periodId");
+            var gpsAdmission={};
+            var insertInfo={};
             var statusVal = normalizeMonitoringStatus(arguments.status);
             var planCtx = {};
             var routeCtx = {};
@@ -68,16 +72,29 @@
                 idempotencyStatus &= ":" & arguments.sourcePostId;
             }
             checkinIdempotencyKey = buildIdempotencyKey("checkin", arguments.floatPlanId, idempotencyStatus, arguments.occurredAtUtc);
+            var stableWeb = structKeyExists(arguments.followGps,"submissionKey");
+            if (stableWeb) checkinIdempotencyKey = arguments.followGps.submissionKey;
             qDuplicateCheckin = getEventByIdempotencyKey(checkinIdempotencyKey);
             if (qDuplicateCheckin.recordCount GT 0) {
+                if (stableWeb) throw(type="FPW.WebSubmissionConflict",message="Submission already recorded.");
                 out.SUCCESS = true;
                 out.SKIPPED = true;
+                out["canonicalCheckinId"]=val(qDuplicateCheckin.id[1]);
                 arrayAppend(out.EVENTS, "CHECKIN_RECEIVED");
                 return out;
             }
 
             try {
                 transaction {
+                    if (tagged && structKeyExists(payloadVal,"location")) {
+                        var sharing=createObject("component",listDeleteAt(getMetadata(this).name,listLen(getMetadata(this).name,"."),".") & ".FollowGpsSharingService").init(variables.datasource);
+                        sharing.lockCaptain(arguments.userId);
+                        gpsAdmission=sharing.admit(arguments.userId,arguments.floatPlanId,planCtx.routeInstanceId,0,
+                          "MANUAL_WEB",arguments.followGps.periodId,arguments.followGps.capturedAtUtc);
+                        if (!gpsAdmission.SUCCESS) structDelete(payloadVal,"location");
+                        out["gpsDisposition"]=gpsAdmission.SUCCESS ? "ACCEPTED" : gpsAdmission.error;
+                    }
+                    if (structKeyExists(arguments.followGps,"mobileEventId")) payloadVal["companion_event_id"]=numberFormat(arguments.followGps.mobileEventId,"0");
                     openSegments = getOpenSegmentsForUpdate(arguments.floatPlanId);
                     if (arrayLen(openSegments) GT 1) {
                         throw(
@@ -111,8 +128,15 @@
                         sourceMonitoringId = arguments.monitoringId,
                         sourcePostId = arguments.sourcePostId,
                         idempotencyKey = checkinIdempotencyKey,
-                        payload = payloadVal
+                        payload = payloadVal,
+                        insertInfo = insertInfo
                     );
+                    if (stableWeb && (!insertInfo.created || !checkinEventId)) throw(type="FPW.WebSubmissionConflict",message="Submission already recorded.");
+                    out["canonicalCheckinId"]=checkinEventId;
+                    if (insertInfo.created && structKeyExists(gpsAdmission,"SUCCESS") && gpsAdmission.SUCCESS)
+                        sharing.recordSource(admission=gpsAdmission,eventId=checkinEventId);
+                    if (tagged || stableWeb) structDelete(payloadVal,"location");
+                    structDelete(payloadVal,"companion_event_id");
                     arrayAppend(out.EVENTS, "CHECKIN_RECEIVED");
 
                     if (statusVal EQ "SECURE_FOR_NIGHT") {
@@ -193,6 +217,7 @@
                 }
                 out.SUCCESS = true;
             } catch (any writeErr) {
+                if (stableWeb) rethrow;
                 out.SUCCESS = false;
                 out.ERROR = "CANONICAL_ACTIVITY_WRITE_FAILED";
                 out.MESSAGE = left(trim(toString(writeErr.message)), 500);
@@ -546,7 +571,9 @@
         <cfargument name="sourcePostId" type="numeric" required="false" default="0">
         <cfargument name="idempotencyKey" type="string" required="true">
         <cfargument name="payload" type="struct" required="false" default="#structNew()#">
+        <cfargument name="insertInfo" type="struct" required="false" default="#structNew()#">
         <cfscript>
+            arguments.insertInfo.created=false;
             var qExisting = getEventByIdempotencyKey(arguments.idempotencyKey);
             var qInserted = queryNew("");
             var payloadJson = serializeJSON(arguments.payload);
@@ -608,6 +635,7 @@
                 }
                 rethrow;
             }
+            arguments.insertInfo.created=true;
             qInserted = getEventByIdempotencyKey(arguments.idempotencyKey);
             return (qInserted.recordCount GT 0 ? val(qInserted.id[1]) : 0);
         </cfscript>

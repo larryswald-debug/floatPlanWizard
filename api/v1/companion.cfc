@@ -4,7 +4,7 @@
     <cfargument name="action" type="any" required="false">
     <cfsetting enablecfoutputonly="true" showdebugoutput="false">
     <cfcontent type="application/json; charset=utf-8">
-    <cfheader name="Cache-Control" value="no-store, no-cache, must-revalidate">
+    <cfheader name="Cache-Control" value="private, no-store">
 
     <cftry>
       <cfset var authContext = { SUCCESS = false }>

@@ -1598,22 +1598,27 @@ component extends="testbox.system.BaseSpec" output="false" {
         expect(findNoCase("'public'", helperSource)).toBe(0);
       });
 
-      it("keeps one-trip return nonces and masked Stripe credentials inside the log-redaction contract", function() {
-        var applicationSource = fileRead(expandPath("/fpw/Application.cfc"), "utf-8");
-        var checkoutSource = fileRead(expandPath("/fpw/api/v1/StripeCheckoutService.cfc"), "utf-8");
+      it("redacts private query values and Stripe credentials in application and checkout logs", function() {
+        var appLogger = createObject("component", "fpw.Application");
+        var checkout = createObject("component", "fpw.api.v1.StripeCheckoutService");
+        makePublic(appLogger, "redactUrlLogValue", "redactUrlForTest");
+        makePublic(appLogger, "sanitizeLogText", "sanitizeTextForTest");
+        makePublic(checkout, "sanitizeStripeDebugText", "sanitizeTextForTest");
 
-        expect(findNoCase("follower_token,followertoken,fpw_return,password", applicationSource)).toBeGT(0);
-        expect(findNoCase('urlDecode(decodedKey, "utf-8")', applicationSource)).toBeGT(0);
-        expect(find("sk_live_[A-Za-z0-9_*.-]+", applicationSource)).toBeGT(0);
-        expect(find("sk_test_[A-Za-z0-9_*.-]+", applicationSource)).toBeGT(0);
-        expect(find("rk_live_[A-Za-z0-9_*.-]+", applicationSource)).toBeGT(0);
-        expect(find("rk_test_[A-Za-z0-9_*.-]+", applicationSource)).toBeGT(0);
-        expect(find("whsec_[A-Za-z0-9_*.-]+", applicationSource)).toBeGT(0);
-        expect(find("sk_live_[A-Za-z0-9_*.-]+", checkoutSource)).toBeGT(0);
-        expect(find("sk_test_[A-Za-z0-9_*.-]+", checkoutSource)).toBeGT(0);
-        expect(find("rk_live_[A-Za-z0-9_*.-]+", checkoutSource)).toBeGT(0);
-        expect(find("rk_test_[A-Za-z0-9_*.-]+", checkoutSource)).toBeGT(0);
-        expect(find("whsec_[A-Za-z0-9_*.-]+", checkoutSource)).toBeGT(0);
+        var query = "view=trip&follower_token=sample-link&followertoken=sample-alias&fpw_return=sample-return"
+          & "&authIntent=sample-intent&password=sample-password&fpw%5Freturn=sample-encoded&lang=en";
+        var expectedQuery = "view=trip&follower_token=[redacted]&followertoken=[redacted]&fpw_return=[redacted]"
+          & "&authIntent=[redacted]&password=[redacted]&fpw%5Freturn=[redacted]&lang=en";
+        var referrer = "https://example.test/trip?";
+        expect(appLogger.redactUrlForTest(query)).toBe(expectedQuery);
+        expect(appLogger.redactUrlForTest(referrer & query)).toBe(referrer & expectedQuery);
+
+        for (var prefix in ["sk_live_", "sk_test_", "rk_live_", "rk_test_", "whsec_"]) {
+          var message = "first " & prefix & "sample_1.A-B second " & prefix & "sample***.end-2";
+          var expectedMessage = "first " & prefix & "[redacted] second " & prefix & "[redacted]";
+          expect(appLogger.sanitizeTextForTest(message)).toBe(expectedMessage);
+          expect(checkout.sanitizeTextForTest(message)).toBe(expectedMessage);
+        }
       });
 
       it("recognizes the exact Phase 3 event dictionary and stores the signup credit flag as a boolean", function() {

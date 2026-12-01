@@ -36,7 +36,7 @@ homeOutings = [
     <div class="home-frame">
       <div class="home-hero-copy">
         <p class="home-eyebrow">Don't Get Caught in a Storm without a Float Plan</p>
-        <h1 id="fpwHeroTitle">If you’re late <br class="home-mobile">getting back, <br>would someone <br class="home-mobile">even know <br>you’re missing?</h1>
+        <h1 id="fpwHeroTitle">If you’re late <br class="home-mobile">getting back, <br>would someone <br class="home-mobile">even know <br><span class="fpw-hero-headline-highlight">you’re missing?</span></h1>
         <p class="home-hero-intro">Share your float plan with someone you trust. Let them follow <br class="home-desktop">your planned route and latest shared GPS position, with notices <br class="home-desktop">when a scheduled check-in remains missed.</p>
         <div class="home-hero-actions">
           <a class="home-button" href="#homeCreateUrl#" data-fpw-track="homepage_hero_primary_cta_click" data-fpw-track-label="Create My Free Float Plan" data-fpw-track-section="hero">Create My Free Float Plan</a>

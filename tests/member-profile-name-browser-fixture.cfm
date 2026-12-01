@@ -61,7 +61,11 @@ try {
     profiles=[];
     for(row in queryExecute("SELECT userId,fName,lName,mobilePhone FROM users WHERE userId IN (:ids)",params,{datasource="fpw"})) arrayAppend(profiles,row);
     plans=[];
-    for(row in queryExecute("SELECT f.floatPlanId,f.userId,f.floatPlanName,f.status,o.name AS operator_name,b.captain_name
+    for(row in queryExecute("SELECT f.floatPlanId,f.userId,f.floatPlanName,f.status,o.name AS operator_name,b.captain_name,
+       f.activatedAt IS NOT NULL AS activated, f.initialSentAt IS NOT NULL AS initially_sent,
+       (SELECT COUNT(*) FROM floatplan_monitoring fm WHERE fm.float_plan_id=f.floatPlanId) AS monitoring_rows,
+       (SELECT COUNT(*) FROM product_events pe WHERE pe.user_id=f.userId AND pe.entity_type='float_plan'
+          AND pe.entity_id=f.floatPlanId AND pe.event_name='premium_send_denied_no_access') AS premium_send_denials
        FROM floatplans f LEFT JOIN operators o ON o.opId=f.operatorId
        LEFT JOIN floatplan_basic_details b ON b.floatplan_id=f.floatPlanId WHERE f.userId IN (:ids)",params,{datasource="fpw"})) arrayAppend(plans,row);
     writeOutput(serializeJSON({ok=true,profiles=profiles,plans=plans,pdfCount=fixtureFiles("MemberNameTest-" & runKey & "-")}));abort;
