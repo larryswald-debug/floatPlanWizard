@@ -2583,12 +2583,10 @@
     }
     .route-plan-progress-grid {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
       margin-bottom: 12px;
     }
-    .route-plan-progress-grid > div { grid-column: span 2; }
-    .route-plan-progress-grid > .route-arrival { grid-column: span 3; overflow-wrap: anywhere; }
     .route-plan-progress-grid span {
       display: block;
       color: var(--soft);
@@ -3665,20 +3663,6 @@
         </cfif>
         <cfset weatherModel = (structKeyExists(activeCruiseV2Model, "weather") AND isStruct(activeCruiseV2Model.weather) ? activeCruiseV2Model.weather : {})>
         <cfset floatPlanInfoModel = (structKeyExists(activeCruiseV2Model, "floatPlanInfo") AND isStruct(activeCruiseV2Model.floatPlanInfo) ? activeCruiseV2Model.floatPlanInfo : {})>
-        <cfset returnInfo = fpwV2Get(floatPlanInfoModel, "return", {})>
-        <cfset declaredReturnUtc = fpwV2Get(returnInfo, "scheduledUtc")>
-        <cfset declaredReturnLabel = "Unavailable">
-        <cfif len(declaredReturnUtc)>
-          <cfset declaredReturnLabel = dateTimeFormat(parseDateTime(replace(declaredReturnUtc, " ", "T") & "Z"), "mmmm d, yyyy h:nn tt z", fpwV2Get(returnInfo, "timezone", "UTC"))>
-        </cfif>
-        <cfset actualArrivalUtc = "">
-        <cfset timelineLegs = fpwV2Get(activeCruiseV2Model.routeTimeline, "legs", [])>
-        <cfif arrayLen(timelineLegs)>
-          <cfset finalTimelineLeg = timelineLegs[arrayLen(timelineLegs)]>
-          <cfif fpwV2Get(finalTimelineLeg, "arrivalSource") EQ "route_instance_leg_progress.completed_at">
-            <cfset actualArrivalUtc = fpwV2Get(finalTimelineLeg, "completedAtUtc")>
-          </cfif>
-        </cfif>
         <cfset activeCruiseV2TripTimezone = fpwV2Text(fpwV2Get(activeCruiseV2Model.floatPlan, "timezone"), "UTC")>
         <cfset activeCruiseV2CurrentLegCompleted = (
           compareNoCase(fpwV2Text(fpwV2Get(activeCruiseV2Model.currentLeg, "status"), ""), "COMPLETED") EQ 0
@@ -3903,13 +3887,9 @@
                         <span>Remaining</span>
                         <strong data-fpw-field="routeProgress.remainingNm">#encodeForHTML(fpwV2Number(fpwV2Get(activeCruiseV2RouteProgressSummary, "remainingNm"), " nm"))#</strong>
                       </div>
-                      <div class="route-arrival">
-                        <span>Captain's Declared Return</span>
-                        <strong data-fpw-field="floatPlanInfo.return.scheduledUtc">#encodeForHTML(declaredReturnLabel)#</strong>
-                      </div>
-                      <div class="route-arrival">
-                        <span><cfif len(actualArrivalUtc)>Actual Arrival<cfelse>Projected Route Arrival</cfif></span>
-                        <strong data-fpw-field="routeProgress.finalArrival" data-route-plan-summary="finalArrivalFooter">#encodeForHTML(fpwV2TripDateTimeLabel(len(actualArrivalUtc) ? actualArrivalUtc : fpwV2Get(activeCruiseV2RouteProgressSummary, "finalArrivalUtc"), activeCruiseV2TripTimezone, "Not available"))#</strong>
+                      <div>
+                        <span>Final Arrival</span>
+                        <strong data-fpw-field="routeProgress.finalArrival" data-route-plan-summary="finalArrivalFooter">#encodeForHTML(fpwV2TripDateTimeLabel(fpwV2Get(activeCruiseV2RouteProgressSummary, "finalArrivalUtc"), activeCruiseV2TripTimezone, fpwV2Text(fpwV2Get(activeCruiseV2Model.route, "endLocation"), "Not available")))#</strong>
                       </div>
                     </div>
                     <div class="route-plan-progress-bar" aria-hidden="true">

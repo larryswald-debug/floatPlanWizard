@@ -134,7 +134,6 @@
             var continuationPath = "";
             var assembledPath = "";
             var protectionSourcePath = destinationPath;
-            var declaredReturnFormPath = "";
 
             appendFpwPdfLog("information", "createPDF writing destinationPath=#destinationPath# readonlyPath=#readonlyPath#");
 
@@ -397,26 +396,6 @@
             </cfloop>
         </cfpdfform>
 
-        <cfif routeItinerary.isRouteBacked>
-            <!--- Page 2 is the only even page of the three-page official form, before continuations. --->
-            <cfset declaredReturnFormPath = outputDir & "/." & requestToken & "_with_return.pdf">
-            <cfsavecontent variable="local.declaredReturnDdx"><cfoutput><DDX xmlns="http://ns.adobe.com/DDX/1.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://ns.adobe.com/DDX/1.0/ coldfusion_ddx.xsd">
-                <PDF result="timedFormOutput"><PDF source="officialFormInput">
-                    <Watermark alternation="EvenPages" horizontalAnchor="Left" horizontalOffset="0pt"
-                        verticalAnchor="Bottom" verticalOffset="-2pt" showWhenPrinting="true">
-                        <StyledText>
-                            <p font="Helvetica" font-size="9pt" font-weight="bold">CAPTAIN'S DECLARED RETURN: #xmlFormat(formatDeclaredReturn(plan))#</p>
-                            <p font="Helvetica" font-size="7.5pt">The itinerary contains estimated travel times. The declared return is the captain's planned final-arrival deadline.</p>
-                        </StyledText>
-                    </Watermark>
-                </PDF></PDF>
-            </DDX></cfoutput></cfsavecontent>
-            <cfpdf action="processddx" ddxfile="#trim(local.declaredReturnDdx)#"
-                inputfiles="#{ 'officialFormInput' = destinationPath }#" outputfiles="#{ 'timedFormOutput' = declaredReturnFormPath }#"
-                name="local.declaredReturnResult">
-            <cfset protectionSourcePath = declaredReturnFormPath>
-        </cfif>
-
         <cfif routeItinerary.isRouteBacked AND arrayLen(routeItinerary.continuationPages)>
             <cfif NOT fileExists(continuationTemplatePath)>
                 <cfthrow
@@ -452,11 +431,11 @@
         <cfif arrayLen(continuationPaths)>
             <cfset assembledPath = outputDir & "/." & safePlanName & "_" & replace(createUUID(), "-", "", "all") & "_assembled.pdf">
             <cfpdf action="merge" destination="#assembledPath#" overwrite="true">
-                <cfpdfparam source="#protectionSourcePath#" pages="1-2">
+                <cfpdfparam source="#destinationPath#" pages="1-2">
                 <cfloop from="1" to="#arrayLen(continuationPaths)#" index="continuationPageIndex">
                     <cfpdfparam source="#continuationPaths[continuationPageIndex]#">
                 </cfloop>
-                <cfpdfparam source="#protectionSourcePath#" pages="3">
+                <cfpdfparam source="#destinationPath#" pages="3">
             </cfpdf>
             <cfset protectionSourcePath = assembledPath>
         </cfif>
@@ -492,9 +471,6 @@
             <cfthrow message="#cfcatch.message#" detail="#cfcatch.detail#">
         </cfcatch>
         <cffinally>
-            <cfif len(declaredReturnFormPath) AND fileExists(declaredReturnFormPath)>
-                <cffile action="delete" file="#declaredReturnFormPath#">
-            </cfif>
             <cfif len(assembledPath) AND fileExists(assembledPath)>
                 <cffile action="delete" file="#assembledPath#">
             </cfif>
@@ -507,27 +483,6 @@
         </cftry>
 
         <cfreturn readonlyFileName>
-    </cffunction>
-
-    <cffunction name="formatDeclaredReturn" access="private" output="false" returntype="string">
-        <cfargument name="plan" type="struct" required="true">
-        <cfscript>
-            var rawUtc = getString(arguments.plan, "declaredReturnUtc", "");
-            if (!len(rawUtc)) return "Unavailable";
-
-            var instant = parseDateTime(replace(rawUtc, " ", "T", "one") & "Z");
-            var zones = [getString(arguments.plan, "returnTZ", ""), getString(arguments.plan, "returnTimezone", ""), "UTC"];
-            for (var zone in zones) {
-                if (!len(zone)) continue;
-                if (listFindNoCase("+00:00,Etc/UTC,GMT", zone)) zone = "UTC";
-                try {
-                    return dateTimeFormat(instant, "mmmm d, yyyy", zone) & " at " & dateTimeFormat(instant, "h:nn tt z", zone);
-                } catch (any invalidZone) {
-                    // Continue to the alternate saved zone, then UTC.
-                }
-            }
-            return "Unavailable";
-        </cfscript>
     </cffunction>
 
     <cffunction name="createFloatPlanPdfItineraryService" access="private" output="false" returntype="any">
@@ -738,7 +693,7 @@
 	        <cfargument name="datasource" type="string" required="true">
         <cfscript>
             var qPlan = queryExecute(
-                "SELECT fp.*, DATE_FORMAT(fp.returnTimeUTC, '%Y-%m-%d %H:%i:%s') AS declaredReturnUtc
+                "SELECT fp.*
                    FROM floatplans fp
                    LEFT JOIN route_instances ri
                      ON ri.id = fp.route_instance_id
