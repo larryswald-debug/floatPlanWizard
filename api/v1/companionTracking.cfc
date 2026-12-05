@@ -1,10 +1,22 @@
 component output="false" {
   remote void function handle(string action="eligibility", string trackingSessionId="") output="true" {
+    var audit = "";
+    var auditContext = {};
+    var auditBeginAttempted = false;
+    if (compareNoCase(trim(arguments.action),"batch")==0) {
+      try {
+        audit = apiComponent("TrackingTransmissionAuditService");
+        auditContext = audit.clock("TRACKING");
+      } catch (any auditInitError) {
+        try { writeLog(file="tracking-audit",type="error",text="AUDIT_INITIALIZATION_FAILED"); } catch (any logError) {}
+      }
+    }
     setting showdebugoutput=false;
     cfheader(name="Cache-Control",value="private, no-store");
     cfcontent(type="application/json; charset=utf-8");
     var response = {};
     var auth = {SUCCESS=false};
+    var payload = {};
     try {
       var data = getHttpRequestData();
       var raw = structKeyExists(data,"content") ? toString(data.content) : "";
@@ -30,7 +42,6 @@ component output="false" {
             response["rePairRequired"] = true;
           }
         } else {
-          var payload = {};
           if (methodName=="POST") {
             if (!len(trim(raw)) || !isJSON(raw)) response = fail("INVALID_JSON","A JSON object is required.",400,true);
             else {
@@ -39,7 +50,16 @@ component output="false" {
               else payload = parsed;
             }
           } else if (structKeyExists(url,"trackingSessionId")) payload["trackingSessionId"] = url.trackingSessionId;
-          if (structIsEmpty(response)) response = apiComponent("CompanionTrackingService").init("fpw").handle(actionName,auth,payload);
+          if (structIsEmpty(response)) {
+            if (!structIsEmpty(auditContext)) {
+              auditBeginAttempted = true;
+              try { audit.begin(auditContext,"TRACKING",auth,"GPS_BATCH",!audit.isAuditBatchEnvelope(payload)); }
+              catch (any auditBeginError) {
+                try { audit.coverage("REQUEST_INSERT_FAILED"); } catch (any logError) {}
+              }
+            }
+            response = apiComponent("CompanionTrackingService").init("fpw").handle(actionName,auth,payload);
+          }
         }
       }
     } catch (any requestError) {
@@ -47,6 +67,17 @@ component output="false" {
       response = fail("SERVER_ERROR","Tracking service is temporarily unavailable.",503,auth.SUCCESS);
     }
     var statusCode = structKeyExists(response,"HTTP_STATUS") ? response.HTTP_STATUS : 500;
+    if (!structIsEmpty(auditContext)) {
+      try {
+        if (!auditBeginAttempted) audit.begin(auditContext,"TRACKING",auth,"GPS_BATCH",true);
+        if (structKeyExists(auditContext,"requestId")) {
+          var observation = audit.automaticObservation(payload,response,statusCode,auditContext);
+          audit.finish(auditContext,observation,statusCode);
+        }
+      } catch (any auditFinalizeError) {
+        try { audit.coverage("OBSERVATION_FAILED"); } catch (any logError) {}
+      }
+    }
     structDelete(response,"HTTP_STATUS");
     cfheader(statuscode=statusCode);
     writeOutput(serializeJSON(response));

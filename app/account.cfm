@@ -249,7 +249,8 @@
       </div>
     </div>
 
-    <cfif fpwRequireAuthUserId EQ 1 OR (accountCompanionDevSite AND fpwRequireAuthUserId GT 0)>
+    <cfif fpwRequireAuthUserId EQ 1 OR (accountCompanionDevSite AND fpwRequireAuthUserId GT 0)
+      OR (fpwRequireAuthUserId EQ 56 AND compareNoCase(trim(session.user.email ?: ""), "appleTester@floatplanwizard.com") EQ 0)>
     <div class="col-12">
       <div class="card shadow-sm" id="companionDevicesCard">
         <div class="card-body">

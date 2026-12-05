@@ -27,8 +27,12 @@ component output="false" {
   }
 
   public boolean function publicationEnabled() {
+    var key = "FPW_FOLLOW_GPS_PUBLICATION_ENABLED";
+    if (structKeyExists(application,"settings") && isStruct(application.settings) && structKeyExists(application.settings,key)) {
+      return application.settings[key];
+    }
     var system = createObject("java","java.lang.System");
-    var flag = system.getenv("FPW_FOLLOW_GPS_PUBLICATION_ENABLED");
+    var flag = system.getenv(key);
     if (!isNull(flag)) return compareNoCase(trim(flag),"true")==0;
     return isDevelopmentSite();
   }
@@ -38,7 +42,7 @@ component output="false" {
   }
 
   public boolean function developmentMapsEnabled() {
-    return isDevelopmentSite() && publicationEnabled();
+    return publicationEnabled();
   }
 
   private struct function ids(required numeric userId,required numeric tripId) {

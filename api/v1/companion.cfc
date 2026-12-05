@@ -3,6 +3,17 @@
   <cffunction name="handle" access="remote" returntype="void" output="true">
     <cfargument name="action" type="any" required="false">
     <cfsetting enablecfoutputonly="true" showdebugoutput="false">
+    <cfscript>
+    var manualAudit = 0;
+    var manualClock = {};
+    var manualResult = {};
+    try {
+        manualAudit = new fpw.api.v1.TrackingTransmissionAuditService();
+        manualClock = manualAudit.clock("COMPANION");
+    } catch (any unavailableAudit) {
+        try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+    }
+    </cfscript>
     <cfcontent type="application/json; charset=utf-8">
     <cfheader name="Cache-Control" value="private, no-store">
 
@@ -13,8 +24,17 @@
       <cfset authContext = resolveCompanionAuthContext(actionName)>
       <cfset var userId = authContext.SUCCESS ? val(authContext.userId) : 0>
       <cfset var response = {}>
+      <cfscript>
+          try {
+              if (!structIsEmpty(manualClock) && actionName=="checkin")
+                  manualAudit.prepareManual(manualClock,"COMPANION",actionName,body,!structIsEmpty(body),authContext);
+          } catch (any unavailableAudit) {
+              try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+          }
+      </cfscript>
 
       <cfif NOT authContext.SUCCESS>
+        <cfset manualResult=authContext>
         <cfoutput>#serializeJSON(authContext)#</cfoutput>
         <cfsetting enablecfoutputonly="false">
         <cfreturn>
@@ -31,6 +51,7 @@
         <cfcase value="checkin">
           <cfset response = createApiComponent("CompanionCheckinService").init("fpw")
             .submitCheckin(userId, body, buildRequestContext(authContext))>
+          <cfset manualResult=response>
           <cfoutput>#serializeJSON(response)#</cfoutput>
         </cfcase>
 
@@ -55,8 +76,28 @@
           MESSAGE = "Companion API error.",
           DETAIL = cfcatch.message
         }>
+        <cfset manualResult=response>
+        <cfscript>
+          // A parser or authenticator may throw before regular dispatch identifies the submission.
+          try {
+            if (!structIsEmpty(manualClock) && !structKeyExists(manualClock,"manualAttempted"))
+              manualAudit.deniedManual(manualClock,"COMPANION",arguments.action ?: (url.action ?: ""),authContext);
+          } catch (any unavailableAudit) {
+              try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+          }
+        </cfscript>
         <cfoutput>#serializeJSON(response)#</cfoutput>
       </cfcatch>
+      <cffinally>
+        <cfscript>
+            try {
+                if (structKeyExists(manualClock,"manual"))
+                    manualAudit.finishManual(manualClock,manualResult,200);
+            } catch (any unavailableAudit) {
+                try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+            }
+        </cfscript>
+      </cffinally>
     </cftry>
 
     <cfsetting enablecfoutputonly="false">

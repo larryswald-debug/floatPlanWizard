@@ -45,6 +45,7 @@ adminReportPages = [
     { "file" = "email-test.cfm", "label" = "Email Delivery Test" },
     { "file" = "raw-weather.cfm", "label" = "Raw Weather" },
     { "file" = "monitoring-dashboard.cfm", "label" = "Monitoring Dashboard" },
+    { "file" = "tracking-checkin-monitor.cfm", "label" = "Tracking & Check-In Monitor" },
     { "file" = "scheduled-tasks.cfm", "label" = "Scheduled Tasks" },
     { "file" = "recovery-center.cfm", "label" = "Recovery Center" },
     { "file" = "recovery-enrollment.cfm", "label" = "Recovery Enrollment" },

@@ -2583,10 +2583,12 @@
     }
     .route-plan-progress-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 12px;
       margin-bottom: 12px;
     }
+    .route-plan-progress-grid > div { grid-column: span 2; }
+    .route-plan-progress-grid > .route-arrival { grid-column: span 3; overflow-wrap: anywhere; }
     .route-plan-progress-grid span {
       display: block;
       color: var(--soft);
@@ -3588,18 +3590,6 @@
       .ac-status-btn:not(h1 *):not(h2 *):not(h3 *):not(h4 *):not(h5 *):not(h6 *)) {
       font-size: 0.80rem !important;
     }
-    .ac-gps-sharing { min-width: 0; }
-    .ac-gps-choice { display: flex; align-items: center; justify-content: space-between; gap: .65rem; font-weight: 600; }
-    .ac-gps-choice span { min-width: 0; overflow-wrap: break-word; }
-    .ac-gps-switch { flex: none; min-width: 3.5rem; min-height: 44px; padding: .3rem .7rem; border: 1px solid currentColor; border-radius: 1.4rem; background: transparent; color: var(--text, #e7eef7); font: inherit; cursor: pointer; }
-    .ac-gps-switch[aria-checked="true"] { background: #164a63; color: #e0f5ff; }
-    .ac-gps-switch:disabled { cursor: default; }
-    .ac-gps-sharing button:focus-visible { outline: 2px solid #b2e7ff; outline-offset: 3px; }
-    .ac-gps-sharing p { margin: .3rem 0 0; font-size: .82rem; line-height: 1.4; }
-    .ac-gps-options { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .ac-gps-options button { min-height: 44px; }
-    .ac-gps-sharing [hidden] { display: none; }
-
   </style>
 </head>
 <body<cfif activeCruiseV2PreviewRequested> data-trip-preview="true"</cfif>>
@@ -3675,6 +3665,20 @@
         </cfif>
         <cfset weatherModel = (structKeyExists(activeCruiseV2Model, "weather") AND isStruct(activeCruiseV2Model.weather) ? activeCruiseV2Model.weather : {})>
         <cfset floatPlanInfoModel = (structKeyExists(activeCruiseV2Model, "floatPlanInfo") AND isStruct(activeCruiseV2Model.floatPlanInfo) ? activeCruiseV2Model.floatPlanInfo : {})>
+        <cfset returnInfo = fpwV2Get(floatPlanInfoModel, "return", {})>
+        <cfset declaredReturnUtc = fpwV2Get(returnInfo, "scheduledUtc")>
+        <cfset declaredReturnLabel = "Unavailable">
+        <cfif len(declaredReturnUtc)>
+          <cfset declaredReturnLabel = dateTimeFormat(parseDateTime(replace(declaredReturnUtc, " ", "T") & "Z"), "mmmm d, yyyy h:nn tt z", fpwV2Get(returnInfo, "timezone", "UTC"))>
+        </cfif>
+        <cfset actualArrivalUtc = "">
+        <cfset timelineLegs = fpwV2Get(activeCruiseV2Model.routeTimeline, "legs", [])>
+        <cfif arrayLen(timelineLegs)>
+          <cfset finalTimelineLeg = timelineLegs[arrayLen(timelineLegs)]>
+          <cfif fpwV2Get(finalTimelineLeg, "arrivalSource") EQ "route_instance_leg_progress.completed_at">
+            <cfset actualArrivalUtc = fpwV2Get(finalTimelineLeg, "completedAtUtc")>
+          </cfif>
+        </cfif>
         <cfset activeCruiseV2TripTimezone = fpwV2Text(fpwV2Get(activeCruiseV2Model.floatPlan, "timezone"), "UTC")>
         <cfset activeCruiseV2CurrentLegCompleted = (
           compareNoCase(fpwV2Text(fpwV2Get(activeCruiseV2Model.currentLeg, "status"), ""), "COMPLETED") EQ 0
@@ -3899,9 +3903,13 @@
                         <span>Remaining</span>
                         <strong data-fpw-field="routeProgress.remainingNm">#encodeForHTML(fpwV2Number(fpwV2Get(activeCruiseV2RouteProgressSummary, "remainingNm"), " nm"))#</strong>
                       </div>
-                      <div>
-                        <span>Final Arrival</span>
-                        <strong data-fpw-field="routeProgress.finalArrival" data-route-plan-summary="finalArrivalFooter">#encodeForHTML(fpwV2TripDateTimeLabel(fpwV2Get(activeCruiseV2RouteProgressSummary, "finalArrivalUtc"), activeCruiseV2TripTimezone, fpwV2Text(fpwV2Get(activeCruiseV2Model.route, "endLocation"), "Not available")))#</strong>
+                      <div class="route-arrival">
+                        <span>Captain's Declared Return</span>
+                        <strong data-fpw-field="floatPlanInfo.return.scheduledUtc">#encodeForHTML(declaredReturnLabel)#</strong>
+                      </div>
+                      <div class="route-arrival">
+                        <span><cfif len(actualArrivalUtc)>Actual Arrival<cfelse>Projected Route Arrival</cfif></span>
+                        <strong data-fpw-field="routeProgress.finalArrival" data-route-plan-summary="finalArrivalFooter">#encodeForHTML(fpwV2TripDateTimeLabel(len(actualArrivalUtc) ? actualArrivalUtc : fpwV2Get(activeCruiseV2RouteProgressSummary, "finalArrivalUtc"), activeCruiseV2TripTimezone, "Not available"))#</strong>
                       </div>
                     </div>
                     <div class="route-plan-progress-bar" aria-hidden="true">
@@ -4312,7 +4320,7 @@
 
             <div class="panel section-card">
               <div class="action-box ac-checkin-command-panel ac-v2-compact-checkin-panel" id="acCheckInPanel">
-                <div class="captain-actions" id="fpwV2ActionPanel" data-fpw-base="#encodeForHTMLAttribute(activeCruiseV2BasePath)#">
+                <div class="captain-actions" id="fpwV2ActionPanel" data-fpw-base="#encodeForHTMLAttribute(activeCruiseV2BasePath)#" data-trip="#val(activeCruiseV2FloatPlanId)#" data-captain="#val(activeCruiseV2UserId)#">
                   <div class="ac-panel-header">
                     <div>
                       <h2>Check-In &amp; Route Control</h2>
@@ -4328,23 +4336,6 @@
                   <cfif structKeyExists(activeCruiseV2Model.checkIn, "allowedStatusOptions") AND isArray(activeCruiseV2Model.checkIn.allowedStatusOptions)>
                     <cfset checkStatusOptions = activeCruiseV2Model.checkIn.allowedStatusOptions>
                   </cfif>
-
-                  <cfif !activeCruiseV2PreviewRequested AND activeCruiseV2FloatPlanId GT 0>
-                    <div class="ac-command-section ac-gps-sharing" data-ac-gps-sharing data-trip="#val(activeCruiseV2FloatPlanId)#" data-captain="#val(activeCruiseV2UserId)#">
-                      <div class="ac-gps-choice">
-                        <span id="acGpsShareLabel">Share my latest GPS position on this trip's Follow page</span>
-                        <button type="button" class="ac-gps-switch" role="switch" aria-labelledby="acGpsShareLabel" aria-describedby="acGpsAudience acGpsState" aria-checked="false" data-gps-switch hidden disabled>Loading</button>
-                      </div>
-                      <p id="acGpsAudience">Anyone with a valid invitation link to this trip's Follow page can see your latest shared GPS position.</p>
-                      <p id="acGpsState" role="status" aria-live="polite">Checking GPS sharing status…</p>
-                      <div class="ac-gps-options">
-                        <button type="button" class="ac-v2-note-toggle" data-gps-retry hidden>Retry</button>
-                        <button type="button" class="ac-v2-note-toggle" data-gps-private hidden>Send without sharing</button>
-                        <button type="button" class="ac-v2-note-toggle" data-gps-no-fix hidden>Send without GPS</button>
-                      </div>
-                    </div>
-                  </cfif>
-
 
                   <div class="ac-command-section" aria-label="Check-in status actions">
                     <div class="ac-section-label">Status</div>
@@ -4681,7 +4672,7 @@
     <script id="fpwActiveCruiseV2MapPayload" type="application/json">#fpwV2JsonForScript(mapModel)#</script>
     <script id="fpwActiveCruiseV2WeatherPayload" type="application/json">#fpwV2JsonForScript(weatherModel)#</script>
   </cfif>
-  <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/active-cruise-gps-sharing.js?v=gps02"></script></cfif>
+  <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/active-cruise-gps-sharing.js?v=20261202-checkin"></script></cfif>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/follow/followMap.js?v=20261115-normal-routes-r1"></script>
   <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/shared/route-weather-assist.js?v=20260527-cache-bump"></script></cfif>
@@ -6923,6 +6914,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
         '#fpwV2ActionPanel',
         '#fpwV2TimingPanel',
         '#acV2RouteProgressPanel',
+        '.timeline-box',
         '#fpwActiveCruiseV2PositionNote'
       ];
     }
@@ -6968,7 +6960,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
     return location;
   }
 
-  function captureCheckInLocation(fresh) {
+  function captureCheckInLocation() {
     return new Promise(function(resolve) {
       if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
         resolve(null);
@@ -6976,8 +6968,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
       }
       navigator.geolocation.getCurrentPosition(
         function(position) {
-          if (fresh && (!position || !Number.isFinite(position.timestamp))) { resolve(null); return; }
-          try { resolve(buildPositionLocationPayload(position)); } catch (invalidFix) { resolve(null); }
+          resolve(buildPositionLocationPayload(position));
         },
         function() {
           resolve(null);
@@ -6985,7 +6976,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
         {
           enableHighAccuracy: true,
           timeout: 8000,
-          maximumAge: fresh ? 0 : 60000
+          maximumAge: 60000
         }
       );
     });
@@ -7062,7 +7053,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
       });
   }
 
-  const sharing = window.FPWActiveCruiseGps && window.FPWActiveCruiseGps.bind(panel, {
+  const checkinDelivery = window.FPWActiveCruiseGps && window.FPWActiveCruiseGps.bind(panel, {
     capture: captureCheckInLocation, feedback: setFeedback, restore: restoreButtons,
     completed: (message, payload) => completeAction(message, payload, panel.querySelectorAll('[data-ac-v2-action]'), 'checkin')
   });
@@ -7104,7 +7095,7 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
     });
 
     if (actionName === 'checkin') {
-      if (sharing) sharing.checkin(endpoint, payload);
+      if (checkinDelivery) checkinDelivery.checkin(endpoint, payload);
       else {
         setFeedback('The check-in controls could not load. Refresh this page to try again.', 'is-error');
         restoreButtons(buttons);

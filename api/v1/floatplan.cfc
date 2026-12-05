@@ -5,6 +5,18 @@
         <cfargument name="id"     type="any"    required="false">
         <cfargument name="floatPlanId" type="any" required="false">
         <cfsetting enablecfoutputonly="true" showdebugoutput="false">
+        <cfscript>
+        var manualAudit = 0;
+        var manualClock = {};
+        var manualResult = {};
+        var manualHttpStatus = 200;
+        try {
+            manualAudit = new fpw.api.v1.TrackingTransmissionAuditService();
+            manualClock = manualAudit.clock("MAIN");
+        } catch (any unavailableAudit) {
+            try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+        }
+        </cfscript>
         <cfcontent type="application/json; charset=utf-8">
         <cfheader name="Cache-Control" value="private, no-store">
 
@@ -23,6 +35,15 @@
                     ERROR   = "NOT_LOGGED_IN",
                     MESSAGE = "Not logged in."
                 }>
+                <cfscript>
+                    try {
+                        if (!structIsEmpty(manualClock))
+                            manualAudit.deniedManual(manualClock,"MAIN",structKeyExists(arguments,"action") ? arguments.action : (structKeyExists(url,"action") ? url.action : ""));
+                    } catch (any unavailableAudit) {
+                        try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+                    }
+                </cfscript>
+                <cfset manualResult=notLoggedResponse>
                 <cfoutput>#serializeJSON(notLoggedResponse)#</cfoutput>
                 <cfsetting enablecfoutputonly="false">
                 <cfreturn>
@@ -30,6 +51,7 @@
 
             <cfset var httpData = getHttpRequestData()>
             <cfset var rawBody  = toString(httpData.content)>
+            <cfset var parsedManualBody = true>
             <cfset var body     = {} >
 
             <cfif len(trim(rawBody))>
@@ -37,6 +59,7 @@
                     <cfset body = deserializeJSON(rawBody)>
                 <cfcatch>
                     <cfset body = {}>
+                    <cfset parsedManualBody = false>
                 </cfcatch>
                 </cftry>
             </cfif>
@@ -50,6 +73,14 @@
                 <cfset actionName = lcase(trim(body.action))>
             </cfif>
 
+            <cfscript>
+                try {
+                    if (!structIsEmpty(manualClock) && actionName=="checkin")
+                        manualAudit.prepareManual(manualClock,"MAIN",actionName,body,parsedManualBody && isStruct(body),{SUCCESS=true,userId=userId});
+                } catch (any unavailableAudit) {
+                    try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+                }
+            </cfscript>
             <cfif actionName EQ "checkin" AND structKeyExists(body,"status") AND isSimpleValue(body.status)>
                 <cfset body.status = trim(toString(body.status))>
             </cfif>
@@ -57,16 +88,19 @@
                 (structKeyExists(body,"status") AND isSimpleValue(body.status) AND listFindNoCase("On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night",body.status)))>
                 <cfset var webGuard = createObject("component",resolveApiV1ComponentPath("AuthRequestGuardService")).validateMutation(body)>
                 <cfif NOT webGuard.allowed>
-                    <cfheader statuscode="#webGuard.statusCode#"><cfoutput>#serializeJSON({SUCCESS=false,ERROR=webGuard.code})#</cfoutput><cfreturn>
+                    <cfset manualResult={SUCCESS=false,ERROR=webGuard.code}>
+                    <cfheader statuscode="#webGuard.statusCode#"><cfset manualHttpStatus=webGuard.statusCode><cfoutput>#serializeJSON({SUCCESS=false,ERROR=webGuard.code})#</cfoutput><cfreturn>
                 </cfif>
                 <cfset var webResult = submitWebCheckin(userId,body)>
-                <cfif structKeyExists(webResult,"httpStatus")><cfheader statuscode="#webResult.httpStatus#"><cfset structDelete(webResult,"httpStatus")></cfif>
+                <cfset manualResult=webResult>
+                <cfif structKeyExists(webResult,"httpStatus")><cfheader statuscode="#webResult.httpStatus#"><cfset manualHttpStatus=webResult.httpStatus><cfset structDelete(webResult,"httpStatus")></cfif>
                 <cfoutput>#serializeJSON(webResult)#</cfoutput><cfreturn>
             </cfif>
 
             <cfif listFindNoCase("checkin,savecaptainlogentry,updatedailystart,adddelay,cleardelay,updateactivepace,updatepace,completeleg,startnextleg,cancel", actionName) GT 0>
                 <cfset var actionFloatPlanTarget = resolveCanonicalRequestFloatPlanId(arguments, url, body)>
                 <cfif NOT actionFloatPlanTarget.SUCCESS>
+                    <cfset manualResult=actionFloatPlanTarget.response>
                     <cfoutput>#serializeJSON(actionFloatPlanTarget.response)#</cfoutput>
                     <cfsetting enablecfoutputonly="false">
                     <cfreturn>
@@ -77,6 +111,7 @@
                     actionFloatPlanId
                 )>
                 <cfif NOT activeCruiseAccessGate.allowed>
+                    <cfset manualResult=activeCruiseAccessGate.response>
                     <cfoutput>#serializeJSON(activeCruiseAccessGate.response)#</cfoutput>
                     <cfsetting enablecfoutputonly="false">
                     <cfreturn>
@@ -470,15 +505,29 @@
                     <cfset var activeCruiseCheckinGuard = resolveCanonicalActiveFloatPlan(userId, checkinId)>
                     <cfif NOT activeCruiseCheckinGuard.SUCCESS>
                         <cfset activeCruiseCheckinGuard.AUTH = true>
+                        <cfset manualResult=activeCruiseCheckinGuard>
                         <cfoutput>#serializeJSON(activeCruiseCheckinGuard)#</cfoutput>
                     <cfelseif compareNoCase(checkinStatus, "Arrived") EQ 0>
                         <cfset var arrivedCheckinResult = checkInFloatPlan(userId, checkinId)>
                         <cfset arrivedCheckinResult.AUTH = true>
+                        <cfset manualResult=arrivedCheckinResult>
                         <cfoutput>#serializeJSON(arrivedCheckinResult)#</cfoutput>
                     <cfelseif len(checkinStatus) OR structKeyExists(body, "note")>
                         <cfset var checkinLocation = (structKeyExists(body, "location") ? body.location : "")>
                         <cfset var followGps = {}>
                         <cfset var cruiseCheckinResult = submitActiveCruiseCheckIn(userId, checkinId, checkinStatus, checkinNote, checkinContext, checkinLocation, followGps)>
+                        <cfset manualResult=cruiseCheckinResult>
+                        <cfscript>
+                            try {
+                                if (structKeyExists(request,"fpwManualAudit")) {
+                                    request.fpwManualAudit.floatplanId=checkinId;
+                                    if (structKeyExists(cruiseCheckinResult,"canonicalCheckinId"))
+                                        request.fpwManualAudit.item.canonicalEventId=cruiseCheckinResult.canonicalCheckinId;
+                                }
+                            } catch (any unavailableAudit) {
+                                try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+                            }
+                        </cfscript>
                         <cfset structDelete(cruiseCheckinResult,"canonicalCheckinId")>
                         <cfif structKeyExists(cruiseCheckinResult, "success") AND NOT structKeyExists(cruiseCheckinResult, "SUCCESS")>
                             <cfset cruiseCheckinResult.SUCCESS = cruiseCheckinResult.success>
@@ -494,6 +543,7 @@
                     <cfelse>
                         <cfset var checkinResult = checkInFloatPlan(userId, checkinId)>
                         <cfset checkinResult.AUTH = true>
+                        <cfset manualResult=checkinResult>
                         <cfoutput>#serializeJSON(checkinResult)#</cfoutput>
                     </cfif>
                 </cfcase>
@@ -843,8 +893,28 @@
             }>
 
             <cflog type="error" text="Float plan API error: #serializeJSON(errDetail)#">
+            <cfset manualResult=errResponse>
+            <cfscript>
+                try {
+                    if (!structIsEmpty(manualClock) && !structKeyExists(manualClock,"manualAttempted"))
+                        manualAudit.deniedManual(manualClock,"MAIN",arguments.action ?: (url.action ?: ""),
+                            isDefined("local.userId") && userId > 0 ? {SUCCESS=true,userId=userId} : {SUCCESS=false});
+                } catch (any unavailableAudit) {
+                    try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+                }
+            </cfscript>
             <cfoutput>#serializeJSON(errResponse)#</cfoutput>
         </cfcatch>
+        <cffinally>
+            <cfscript>
+                try {
+                    if (structKeyExists(manualClock,"manual"))
+                        manualAudit.finishManual(manualClock,manualResult,manualHttpStatus);
+                } catch (any unavailableAudit) {
+                    try { if (isObject(manualAudit)) manualAudit.coverage("OBSERVATION_FAILED"); } catch (any unavailableLogger) {}
+                }
+            </cfscript>
+        </cffinally>
         </cftry>
 
         <cfsetting enablecfoutputonly="false">
@@ -6278,6 +6348,14 @@
             result.FLOATPLANID = arguments.floatPlanId;
             result.STATUS = "CLOSED";
             try {
+                if (structKeyExists(request,"fpwManualAudit")) {
+                    request.fpwManualAudit.floatplanId=arguments.floatPlanId;
+                    request.fpwManualAudit.disposition="ACCEPTED";
+                }
+            } catch (any unavailableAudit) {
+                try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+            }
+            try {
                 closeCanonicalActivityService = createObject("component", resolveApiV1ComponentPath("TripActivityWriterService")).init("fpw");
                 closeCanonicalActivityResult = closeCanonicalActivityService.recordActiveCruiseRouteAction(
                     floatPlanId = arguments.floatPlanId,
@@ -6304,6 +6382,12 @@
                         "close_reason" = "final_arrival"
                     }
                 );
+                try {
+                    if (structKeyExists(request,"fpwManualAudit") && closeCanonicalActivityResult.SUCCESS && structKeyExists(closeCanonicalActivityResult,"EVENT_ID"))
+                        request.fpwManualAudit.item.canonicalEventId=closeCanonicalActivityResult.EVENT_ID;
+                } catch (any unavailableAudit) {
+                    try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+                }
                 if (NOT structKeyExists(closeCanonicalActivityResult, "SUCCESS") OR closeCanonicalActivityResult.SUCCESS NEQ true) {
                     writeLog(
                         file = "fpw-canonical-activity",
@@ -7023,6 +7107,19 @@
                 // A lost commit acknowledgement has unknown delivery. The client must retain its ID.
                 return {"SUCCESS"=false,"ERROR"="WEB_CHECKIN_UNCONFIRMED","httpStatus"=503};
             }
+            // Both the receipt replay and new event have exited the operational transaction.
+            try {
+                if (structKeyExists(request,"fpwManualAudit")) {
+                    request.fpwManualAudit.floatplanId=trip;
+                    request.fpwManualAudit.item.canonicalEventId=stored.found ? stored.eventId : eventId;
+                    request.fpwManualAudit.disposition=stored.found ? "DUPLICATE" : "ACCEPTED";
+                    // A receipt replay has an exact matching payload digest.
+                    if (stored.found && structKeyExists(response,"gpsDisposition") && response.gpsDisposition == "ACCEPTED")
+                        request.fpwManualAudit.validCapture=true;
+                }
+            } catch (any unavailableAudit) {
+                try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+            }
             if (needsMail) return web.assistance(submission,arguments.userId,trip,fingerprint,note);
             return response;
         </cfscript>
@@ -7124,6 +7221,13 @@
                 if (!structKeyExists(arguments.followGps,"periodId")) return activeCruiseLocation;
                 activeCruiseLocation = {hasLocation=false};
                 result["gpsDisposition"]="INVALID_LOCATION";
+            }
+
+            try {
+                if (structKeyExists(request,"fpwManualAudit") && activeCruiseLocation.hasLocation)
+                    request.fpwManualAudit.validCapture=true;
+            } catch (any unavailableAudit) {
+                try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
             }
 
             qPlan = queryExecute(

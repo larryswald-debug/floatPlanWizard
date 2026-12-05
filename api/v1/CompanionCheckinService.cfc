@@ -49,6 +49,16 @@
       }
 
       validation.companionDeviceId = readNumber(arguments.requestContext, "companionDeviceId");
+      try {
+        if (structKeyExists(request,"fpwManualAudit")) {
+          request.fpwManualAudit.validDeviceTime=isDate(validation.offlineCreatedAtUtc);
+          request.fpwManualAudit.validCapture=tagged
+              ? (gps.SUCCESS && structKeyExists(gps,"capturedAtUtc") && isDate(gps.capturedAtUtc))
+              : isDate(validation.locationCapturedAtUtc);
+        }
+      } catch (any unavailableAudit) {
+        try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+      }
 
       if (deferred) {
         if (!validation.companionDeviceId || structKeyExists(arguments.payload,"sharingPeriodId") ||
@@ -68,6 +78,11 @@
         return activePlan;
       }
 
+      try {
+        if (structKeyExists(request,"fpwManualAudit")) request.fpwManualAudit.floatplanId=activePlan.floatPlanId;
+      } catch (any unavailableAudit) {
+          try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+      }
       validation.routeInstanceId = readNumber(activePlan, "routeInstanceId");
       validation.legOrder = readNumber(activePlan, "legOrder");
       existingEvent = getCompanionEvent(arguments.userId, validation.mobileSubmissionId);
@@ -116,6 +131,11 @@
         return insertedEvent;
       }
 
+      try {
+        if (structKeyExists(request,"fpwManualAudit")) request.fpwManualAudit.item.companionEventId=insertedEvent.id;
+      } catch (any unavailableAudit) {
+          try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+      }
       canonicalPayload = {
         "floatPlanId" = validation.floatPlanId,
         "status" = validation.status,
@@ -131,6 +151,15 @@
           if (structKeyExists(canonicalPayload,"followGpsMobileEventId") && structKeyExists(canonicalResponse,"canonicalCheckinId")) {
             sharing.linkProcessedManual(insertedEvent.id,canonicalResponse.canonicalCheckinId);
           }
+        }
+        try {
+          if (structKeyExists(request,"fpwManualAudit")) {
+            request.fpwManualAudit.disposition="ACCEPTED";
+            if (structKeyExists(canonicalResponse,"canonicalCheckinId"))
+              request.fpwManualAudit.item.canonicalEventId=canonicalResponse.canonicalCheckinId;
+          }
+        } catch (any unavailableAudit) {
+            try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
         }
         refreshedModel = createApiComponent("CompanionViewModelService").init(variables.datasource)
           .getCurrentActiveCompanionModel(arguments.userId);
@@ -148,6 +177,12 @@
       }
 
       markEventFailed(insertedEvent.id, canonicalErrorMessage(canonicalResponse));
+      try {
+        if (structKeyExists(request,"fpwManualAudit")) request.fpwManualAudit.disposition="FAILED";
+      } catch (any unavailableAudit) {
+          try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+      }
+
       return {
         "SUCCESS" = false,
         "success" = false,
@@ -229,6 +264,16 @@
           notify=v.status=="Assistance Needed";
           receipts.saveReceipt(canonical.canonicalCheckinId,{"digest"=digest,"notification"=notify ? "PENDING" : "NONE","result"=response});
         }
+      }
+      try {
+        if (structKeyExists(request,"fpwManualAudit")) {
+          request.fpwManualAudit.floatplanId=v.floatPlanId;
+          request.fpwManualAudit.item.canonicalEventId=replay ? existing.eventId : canonical.canonicalCheckinId;
+          if (structKeyExists(response,"eventId")) request.fpwManualAudit.item.companionEventId=response.eventId;
+          request.fpwManualAudit.disposition=replay ? "DUPLICATE" : "ACCEPTED";
+        }
+      } catch (any unavailableAudit) {
+          try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
       }
       if (notify) response=receipts.assistance(key,arguments.userId,v.floatPlanId,digest,v.note);
       if (isSuccessPayload(response)) {
@@ -617,6 +662,17 @@
     <cfargument name="tagged" type="boolean" required="true">
     <cfscript>
       var processStatus = readString(arguments.eventRow, "processStatus");
+      try {
+        if (structKeyExists(request,"fpwManualAudit")) {
+          request.fpwManualAudit.item.companionEventId=arguments.eventRow.id;
+          // The stored submission is authoritative for the association, even on a replay.
+          request.fpwManualAudit.floatplanId=arguments.eventRow.floatPlanId;
+          request.fpwManualAudit.disposition="DUPLICATE";
+        }
+      } catch (any unavailableAudit) {
+          try { request.fpwManualAudit.lostEvidence=true; } catch (any missingContext) {}
+      }
+
       var refreshedModel = {};
 
       if (arguments.tagged && processStatus=="RECEIVED" &&

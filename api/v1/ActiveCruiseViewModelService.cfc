@@ -2163,7 +2163,11 @@
           "scheduledUtc" = safeString(arguments.qPlan.returnTimeUtcRaw[1]),
           "scheduledLocalRaw" = safeString(arguments.qPlan.returnTimeLocalRaw[1]),
           "scheduledLocal" = safeString(arguments.qPlan.returnTimeLocalRaw[1]),
-          "timezone" = resolveTimezone(arguments.qPlan)
+          "timezone" = firstNonEmpty([
+            normalizePublicFollowTimezone(safeString(arguments.qPlan.returnTZ[1])),
+            normalizePublicFollowTimezone(safeString(arguments.qPlan.returnTimezone[1])),
+            "UTC"
+          ])
         },
         "rescueAuthority" = {
           "name" = safeString(arguments.qPlan.rescueAuthority[1]),
