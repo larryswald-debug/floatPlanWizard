@@ -801,6 +801,7 @@
         <cfargument name="routeType" type="string" required="false" default="generated">
         <cfargument name="inputOverrides" type="struct" required="false" default="#structNew()#">
         <cfargument name="previewLegs" type="any" required="false" default="#[]#">
+        <cfargument name="planTiming" type="struct" required="false" default="#structNew()#">
         <cfscript>
             var out = {
                 "success"=false,
@@ -837,6 +838,7 @@
             var currentDate = now();
             var hasInputsJsonCol = false;
             var qInstSql = "";
+            var qInstParams = {};
             var qInst = queryNew("");
             var routeInstanceIdVal = 0;
             var myRouteRow = {};
@@ -918,15 +920,19 @@
                 qInstSql &= "
                     FROM route_instances
                     WHERE generated_route_id = :routeId
-                      AND user_id = :uid
-                    ORDER BY id DESC
-                    LIMIT 1";
+                      AND user_id = :uid";
+                qInstParams = {
+                    routeId = { value=routeIdVal, cfsqltype="cf_sql_integer" },
+                    uid = { value=toString(userIdVal), cfsqltype="cf_sql_varchar" }
+                };
+                if (structKeyExists(arguments.planTiming, "routeInstanceId") AND structCount(planDelayIndex(arguments.planTiming))) {
+                    qInstSql &= " AND id = :planRouteInstanceId";
+                    qInstParams.planRouteInstanceId = { value=arguments.planTiming.routeInstanceId, cfsqltype="cf_sql_integer" };
+                }
+                qInstSql &= " ORDER BY id DESC LIMIT 1";
                 qInst = queryExecute(
                     qInstSql,
-                    {
-                        routeId = { value=routeIdVal, cfsqltype="cf_sql_integer" },
-                        uid = { value=toString(userIdVal), cfsqltype="cf_sql_varchar" }
-                    },
+                    qInstParams,
                     { datasource = variables.datasource }
                 );
                 if (qInst.recordCount EQ 0) {
@@ -1148,6 +1154,7 @@
                 startDate = arguments.startDate,
                 inputs = effectiveInputs,
                 maxHoursPerDay = arguments.maxHoursPerDay,
+                planTiming = arguments.planTiming,
                 sourceMeta = {
                     "route_type"=(isMyRouteType ? "my_route" : "generated"),
                     "distance_source"=segSource,
@@ -1187,6 +1194,7 @@
         <cfargument name="inputs" type="struct" required="false" default="#structNew()#">
         <cfargument name="maxHoursPerDay" type="numeric" required="false" default="6.5">
         <cfargument name="sourceMeta" type="struct" required="false" default="#structNew()#">
+        <cfargument name="planTiming" type="struct" required="false" default="#structNew()#">
         <cfscript>
             var out = {
                 "success"=false,
@@ -1295,6 +1303,10 @@
             var segmentLockAssigned = false;
             var sliceMeta = {};
             var sliceEpsilon = 0.0001;
+            var hasPlanDelays = structCount(planDelayIndex(arguments.planTiming)) GT 0;
+            var planLegInputs = [];
+            var plannedLegs = [];
+            var plannedSummary = {};
             if (!len(startDateVal) OR !reFind("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", startDateVal)) {
                 out.message = "Invalid startDate";
                 out.error = { "message"="startDate must be yyyy-mm-dd." };
@@ -1538,6 +1550,12 @@
                     segHours += (segLockTimeMin / 60);
                 }
                 if (segHours LT 0) segHours = 0;
+                if (hasPlanDelays) {
+                    arrayAppend(planLegInputs, {
+                        "legOrder"=segOrderIndexVal, "startName"=segStartName, "endName"=segEndName,
+                        "durationSeconds"=segHours * 3600
+                    });
+                }
 
                 if (structKeyExists(exposureInfo, "level_used") AND val(exposureInfo.level_used) GT exposureMaxLevelVal) {
                     exposureMaxLevelVal = val(exposureInfo.level_used);
@@ -1722,10 +1740,142 @@
                 "total_required_fuel"=roundTo2(totalRequiredFuel)
             };
             out.days = days;
+            if (hasPlanDelays) {
+                plannedLegs = schedulePlanLegs(planLegInputs, arguments.planTiming, maxHoursVal, plannedSummary);
+                if (arrayLen(plannedLegs)) {
+                    out.plannedLegs = plannedLegs;
+                    out.plannedSummary = plannedSummary;
+                    out.timeline_meta.underway_hours_per_day = maxHoursVal;
+                }
+            }
             return out;
         </cfscript>
     </cffunction>
 
+
+    <cfscript>
+        private struct function planDelayIndex(required struct planTiming) {
+            var result = {};
+            if (!structKeyExists(arguments.planTiming, "delays") OR !isArray(arguments.planTiming.delays)) return result;
+            for (var delay in arguments.planTiming.delays) {
+                if (isStruct(delay) AND structKeyExists(delay, "legOrder") AND structKeyExists(delay, "minutes")
+                    AND isNumeric(delay.minutes) AND delay.minutes GT 0
+                    AND structKeyExists(delay, "startName") AND structKeyExists(delay, "endName")) {
+                    result[toString(delay.legOrder)] = delay;
+                }
+            }
+            return result;
+        }
+
+        private numeric function delayAfterLeg(required struct delays, required struct leg) {
+            if (!structKeyExists(arguments.leg, "legOrder")) return 0;
+            var key = toString(arguments.leg.legOrder);
+            if (!structKeyExists(arguments.delays, key)) return 0;
+            var delay = arguments.delays[key];
+            if (compare(trim(delay.startName), trim(arguments.leg.startName))
+                OR compare(trim(delay.endName), trim(arguments.leg.endName))) return 0;
+            return delay.minutes;
+        }
+
+        private any function planDayStartAt(required any instantValue, required any zone, required any departureClock) {
+            var localDate = arguments.instantValue.atZone(arguments.zone).toLocalDate();
+            var start = localDate.atTime(arguments.departureClock).atZone(arguments.zone);
+            if (arguments.instantValue.isBefore(start.toInstant())) {
+                start = localDate.minusDays(javaCast("long", 1)).atTime(arguments.departureClock).atZone(arguments.zone);
+            }
+            return start;
+        }
+
+        public string function getPlanDayStartUtc(required string departureUtc, required string timezone, required string instantUtc) {
+            var instantType = createObject("java", "java.time.Instant");
+            var zone = createObject("java", "java.time.ZoneId").of(arguments.timezone);
+            var clock = instantType.parse(arguments.departureUtc).atZone(zone).toLocalTime();
+            return planDayStartAt(instantType.parse(arguments.instantUtc), zone, clock).toInstant().toString();
+        }
+
+        public array function schedulePlanLegs(required array legs, required struct planTiming, required numeric maxHoursPerDay, struct summary) {
+            var delays = planDelayIndex(arguments.planTiming);
+            var previousLeg = structKeyExists(arguments.planTiming, "priorLeg") ? arguments.planTiming.priorLeg : {};
+            var boundaryMinutes = [];
+            var hasApplicableDelay = false;
+            for (var leg in arguments.legs) {
+                var minutes = delayAfterLeg(delays, previousLeg);
+                arrayAppend(boundaryMinutes, minutes);
+                if (minutes GT 0) hasApplicableDelay = true;
+                previousLeg = leg;
+            }
+            if (!hasApplicableDelay) return [];
+
+            var instantType = createObject("java", "java.time.Instant");
+            var zone = createObject("java", "java.time.ZoneId").of(arguments.planTiming.timezone);
+            var departure = instantType.parse(arguments.planTiming.departureUtc);
+            var clock = departure.atZone(zone).toLocalTime();
+            var anchor = departure;
+            if (structKeyExists(arguments.planTiming, "priorArrivalUtc") AND len(arguments.planTiming.priorArrivalUtc)) {
+                anchor = instantType.parse(arguments.planTiming.priorArrivalUtc);
+            }
+            var cursor = anchor.toEpochMilli() / 1000;
+            var dayStart = planDayStartAt(anchor, zone, clock);
+            var nextDay = dayStart.toLocalDate().plusDays(javaCast("long", 1)).atTime(clock).atZone(zone).toEpochSecond();
+            var dayBudget = routegenNormalizeUnderwayHours(arguments.maxHoursPerDay) * 3600;
+            var used = structKeyExists(arguments.planTiming, "usedDaySeconds") ? max(0, arguments.planTiming.usedDaySeconds) : 0;
+            var earliest = cursor;
+            if (structKeyExists(arguments.planTiming, "earliestDepartureUtc") AND len(arguments.planTiming.earliestDepartureUtc)) {
+                earliest = instantType.parse(arguments.planTiming.earliestDepartureUtc).toEpochMilli() / 1000;
+            }
+            var result = [];
+            var trackSummary = structKeyExists(arguments, "summary");
+            var lastTravelDate = "";
+            var secondsOnLastDate = 0;
+            var epsilon = 0.36; // Same tolerance as the cruise timeline's 0.0001 hours.
+            for (var i = 1; i LTE arrayLen(arguments.legs); i++) {
+                var remaining = arguments.legs[i].durationSeconds;
+                cursor += boundaryMinutes[i] * 60;
+                if (i EQ 1) cursor = max(cursor, earliest);
+                if (remaining GT epsilon AND dayBudget - used LTE epsilon) cursor = max(cursor, nextDay);
+                if (cursor GTE nextDay) {
+                    // An elapsed stay can skip several local days. Its idle hours do not use the new day's allowance.
+                    dayStart = planDayStartAt(instantType.ofEpochSecond(javaCast("long", fix(cursor))), zone, clock);
+                    nextDay = dayStart.toLocalDate().plusDays(javaCast("long", 1)).atTime(clock).atZone(zone).toEpochSecond();
+                    used = 0;
+                }
+
+                var legStart = cursor;
+                while (remaining GT epsilon) {
+                    var slice = min(remaining, min(dayBudget - used, nextDay - cursor));
+                    cursor += slice;
+                    if (trackSummary) {
+                        var sliceEndDate = instantType.ofEpochSecond(javaCast("long", fix(cursor))).atZone(zone).toLocalDate();
+                        if (lastTravelDate NEQ sliceEndDate.toString()) {
+                            lastTravelDate = sliceEndDate.toString();
+                            secondsOnLastDate = 0;
+                        }
+                        secondsOnLastDate += min(slice, cursor - sliceEndDate.atStartOfDay(zone).toEpochSecond());
+                    }
+                    used += slice;
+                    remaining -= slice;
+                    if (remaining GT epsilon AND (dayBudget - used LTE epsilon OR cursor GTE nextDay)) {
+                        cursor = nextDay;
+                        used = 0;
+                        dayStart = instantType.ofEpochSecond(javaCast("long", nextDay)).atZone(zone);
+                        nextDay = dayStart.toLocalDate().plusDays(javaCast("long", 1)).atTime(clock).atZone(zone).toEpochSecond();
+                    }
+                }
+                arrayAppend(result, {
+                    "legOrder"=arguments.legs[i].legOrder,
+                    "departureUtc"=instantType.ofEpochSecond(javaCast("long", round(legStart))).toString(),
+                    "arrivalUtc"=instantType.ofEpochSecond(javaCast("long", round(cursor))).toString()
+                });
+            }
+            if (trackSummary) {
+                var finalDate = instantType.ofEpochSecond(javaCast("long", round(cursor))).atZone(zone).toLocalDate();
+                arguments.summary.totalDays = finalDate.toEpochDay() - departure.atZone(zone).toLocalDate().toEpochDay() + 1;
+                arguments.summary.finalDayDate = finalDate.toString();
+                arguments.summary.finalDayEstHours = (lastTravelDate EQ finalDate.toString() ? roundTo2(secondsOnLastDate / 3600) : 0);
+            }
+            return result;
+        }
+    </cfscript>
 
 <cffunction name="routegenNormalizePace" access="private" returntype="string" output="false">
         <cfargument name="pace" type="any" required="false" default="RELAXED">

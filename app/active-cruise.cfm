@@ -4226,7 +4226,7 @@
                       <div class="route-plan-final">
                         <div class="route-plan-kicker">Final Destination</div>
                         <strong>#encodeForHTML(fpwV2Text(fpwV2Get(activeCruiseV2Model.route, "endLocation"), "Not available"))#</strong>
-                        <span>#encodeForHTML(fpwV2TripDateTimeLabel(activeCruiseV2PreviewRequested ? fpwV2Get(activeCruiseV2RouteProgressSummary, "finalArrivalUtc") : fpwV2Get(activeCruiseV2Model.currentLeg, "etaUtc"), activeCruiseV2TripTimezone, "ETA unavailable"))#</span>
+                        <span>#encodeForHTML(fpwV2TripDateTimeLabel((activeCruiseV2CurrentLegCompleted AND NOT activeCruiseV2PreviewRequested) ? "" : fpwV2Get(activeCruiseV2RouteProgressSummary, "finalArrivalUtc"), activeCruiseV2TripTimezone, "ETA unavailable"))#</span>
                       </div>
                     <cfelse>
                       <div class="route-plan-final">

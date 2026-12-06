@@ -74,6 +74,7 @@
                 qPlan, qLegs, queryNew(""), firstLeg, normalizeAsOf(""), speedKn, timeline, out,
                 { "includeOperationalLockTime" = false }, true
             );
+            applyPlannedLegDelays(qPlan, qLegs, routeInputs, out.routeTimeline);
             out.success = out.routeTimeline.available;
             out.message = (out.success ? "Planned route projection loaded." : "Planned route projection unavailable.");
             return out;
@@ -284,6 +285,7 @@
             currentLegProgress = buildCurrentLegProgress(currentLeg, segmentsForProjection, asOfDt, progressSpeedKn, out);
             etaProjection = buildEtaProjection(currentLeg, currentLegProgress, diagnosticOpenSegments, canonicalOpenSegments, asOfDt, speedKn, manualDelayMinutes);
             routeTimeline = buildRouteTimeline(qPlan, qLegs, qProgress, currentLeg, currentLegProgress, etaProjection, canonicalSegments, asOfDt, speedKn, out, projectionOptions, paceMeta);
+            applyPlannedLegDelays(qPlan, qLegs, routeInputs, routeTimeline, canonicalSegments, asOfDt);
 
             out.dailyWindow.localDate = dayBounds.localDate;
             out.dailyWindow.dayStartUtc = formatUtc(dayBounds.startUtc);
@@ -352,7 +354,7 @@
         <cfscript>
             return queryExecute("
                 SELECT fp.floatPlanId, fp.userId, fp.status, fp.route_instance_id, fp.departureTZ, fp.departTimezone,
-                       fp.dailyStartLocalTime, fp.departureTime,
+                       fp.dailyStartLocalTime, fp.departureTime, fp.planned_leg_delays_json,
                        DATE_FORMAT(fp.departureTimeUTC, '%Y-%m-%d %H:%i:%s') AS departureTimeUTC,
                        DATE_FORMAT(fp.checkedInAt, '%Y-%m-%d %H:%i:%s') AS checkedInAt,
                        fp.checkin_context, fp.overnight_pause_minutes_total, fp.manual_delay_minutes_total,
@@ -430,6 +432,7 @@
                     COALESCE(ril.lock_count, 0) AS lock_count,
                     ril.notes AS leg_notes,
                     ri.template_route_code,
+                    ri.generated_route_id,
                     lr.short_code AS lock_route_code,
                     lr.code AS template_route_full_code,
                     rts.order_index AS lock_leg_order
@@ -1520,6 +1523,148 @@
                 "manualDelayMinutesTotal" = manualDelayMinutes
             };
             return scheduledTimeline;
+        </cfscript>
+    </cffunction>
+
+    <cffunction name="applyPlannedLegDelays" access="private" returntype="void" output="false">
+        <cfargument name="qPlan" type="query" required="true">
+        <cfargument name="qLegs" type="query" required="true">
+        <cfargument name="routeInputs" type="struct" required="true">
+        <cfargument name="timeline" type="struct" required="true">
+        <cfargument name="segments" type="array" required="false" default="#[]#">
+        <cfargument name="asOfUtc" type="any" required="false" default="">
+        <cfscript>
+            if (!arguments.timeline.available OR isNull(arguments.qPlan.planned_leg_delays_json[1])) return;
+            var rawDelays = trim(toString(arguments.qPlan.planned_leg_delays_json[1]));
+            if (!len(rawDelays)) return;
+            var delays = deserializeJSON(rawDelays);
+            if (!isArray(delays) OR !arrayLen(delays)) return;
+            var hasDelay = false;
+            for (var entry in delays) {
+                if (isStruct(entry) AND val(entry.minutes ?: 0) GT 0) {
+                    hasDelay = true;
+                    break;
+                }
+            }
+            if (!hasDelay) return;
+
+            var legs = arguments.timeline.legs;
+            var departure = getScheduledDepartureUtc(arguments.qPlan);
+            if (arrayLen(legs) LT 2 OR !isDate(departure)) return;
+            var first = 1;
+            var live = (arguments.timeline.authority EQ "canonical_projection");
+            if (live) {
+                while (first LTE arrayLen(legs) AND !legs[first].isFuture) first++;
+            }
+            if (first GT arrayLen(legs) OR (live AND !len(legs[first].departureUtc))) return;
+
+            var zone = safeString(arguments.qPlan.departureTZ[1]);
+            if (!len(zone)) zone = safeString(arguments.qPlan.departTimezone[1]);
+            if (!len(zone)) zone = resolveDepartureTimezone(arguments.qPlan);
+            var timing = {
+                "departureUtc" = formatUtc(departure),
+                "timezone" = normalizeProjectionTimezone(zone),
+                "routeInstanceId" = safeNumber(arguments.qPlan.route_instance_id[1]),
+                "delays" = delays,
+                "earliestDepartureUtc" = legs[first].departureUtc
+            };
+            var service = "";
+            try {
+                service = createObject("component", "fpw.api.v1.RouteTimelineService").init(variables.datasource);
+            } catch (any servicePathErr) {
+                service = createObject("component", "api.v1.RouteTimelineService").init(variables.datasource);
+            }
+
+            var plannedTimes = [];
+            var activePaceOverride = (arguments.routeInputs.active_trip_floatplan_id ?: 0) EQ arguments.qPlan.floatPlanId[1]
+                AND len(trim(arguments.routeInputs.active_trip_pace ?: ""));
+            if (!live AND !activePaceOverride AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0) {
+                // The wizard, PDF and pre-start view must use the same saved route instance and timing inputs.
+                var schedule = service.generateCruiseTimeline(
+                    userId = arguments.qPlan.userId[1],
+                    routeId = arguments.qLegs.generated_route_id[1],
+                    startDate = dateTimeFormat(parseDateTime(timing.departureUtc), "yyyy-mm-dd", timing.timezone),
+                    planTiming = timing
+                );
+                if (!schedule.success) {
+                    markPlanScheduleUnavailable(arguments.timeline, schedule.message);
+                    return;
+                }
+                plannedTimes = schedule.plannedLegs ?: [];
+            } else {
+                var futureLegs = [];
+                for (var i = first; i LTE arrayLen(legs); i++) {
+                    arrayAppend(futureLegs, {
+                        "legOrder" = legs[i].routeLegOrder, "startName" = legs[i].fromName,
+                        "endName" = legs[i].toName, "durationSeconds" = legs[i].estimatedDurationSeconds
+                    });
+                }
+                if (first GT 1) {
+                    var prior = legs[first - 1];
+                    if (!len(prior.arrivalUtc)) return;
+                    timing.priorLeg = { "legOrder" = prior.routeLegOrder, "startName" = prior.fromName, "endName" = prior.toName };
+                    // At a completed stop the existing future-leg departure can already
+                    // include Add Delay. Keep that adjustment as well as the planned wait.
+                    timing.priorArrivalUtc = timing.earliestDepartureUtc;
+                    var dayStart = parseIsoUtc(service.getPlanDayStartUtc(timing.departureUtc, timing.timezone, timing.priorArrivalUtc));
+                    timing.usedDaySeconds = usedTravelSecondsAtArrival(prior, arguments.timeline, arguments.segments, arguments.asOfUtc, dayStart);
+                }
+                var dailyHours = val(arguments.routeInputs.underway_hours_per_day ?: arguments.routeInputs.underwayHoursPerDay ?: 6.5);
+                plannedTimes = service.schedulePlanLegs(futureLegs, timing, dailyHours);
+            }
+            if (!arrayLen(plannedTimes)) return;
+
+            // The saved route might have been rebuilt while this projection was loading.
+            if (arrayLen(plannedTimes) NEQ arrayLen(legs) - first + 1) {
+                markPlanScheduleUnavailable(arguments.timeline, "The planned leg sequence changed while its timing was calculated.");
+                return;
+            }
+            for (var j = 1; j LTE arrayLen(plannedTimes); j++) {
+                var leg = legs[first + j - 1];
+                var timed = plannedTimes[j];
+                if (leg.routeLegOrder NEQ timed.legOrder) {
+                    markPlanScheduleUnavailable(arguments.timeline, "The planned leg sequence changed while its timing was calculated.");
+                    return;
+                }
+                leg.departureUtc = timed.departureUtc;
+                leg.arrivalUtc = timed.arrivalUtc;
+                leg.etaUtc = timed.arrivalUtc;
+                if (leg.routeLegOrder NEQ legs[1].routeLegOrder) leg.departureSource = "planned_leg_schedule";
+                leg.arrivalSource = "planned_leg_schedule";
+            }
+            arguments.timeline.summary.finalArrivalUtc = legs[arrayLen(legs)].arrivalUtc;
+        </cfscript>
+    </cffunction>
+
+    <cffunction name="markPlanScheduleUnavailable" access="private" returntype="void" output="false">
+        <cfargument name="timeline" type="struct" required="true">
+        <cfargument name="reason" type="string" required="true">
+        <cfset arguments.timeline.available = false>
+        <cfset arguments.timeline.reason = arguments.reason>
+        <cfset arguments.timeline.summary.finalArrivalUtc = "">
+        <cfset arguments.timeline.legs = []>
+    </cffunction>
+
+    <cffunction name="usedTravelSecondsAtArrival" access="private" returntype="numeric" output="false">
+        <cfargument name="prior" type="struct" required="true">
+        <cfargument name="timeline" type="struct" required="true">
+        <cfargument name="segments" type="array" required="true">
+        <cfargument name="asOfUtc" type="date" required="true">
+        <cfargument name="dayStart" type="date" required="true">
+        <cfscript>
+            var arrival = parseIsoUtc(arguments.prior.arrivalUtc);
+            var used = sumUnderwayOverlapSeconds(arguments.segments, arguments.dayStart, minDate(arrival, arguments.asOfUtc));
+            if (arguments.prior.isCurrent) {
+                // The current ETA already contains any operational pause and manual delay.
+                // Only remaining travel uses up cruising time in this planning day.
+                var travelStart = maxDate(arguments.asOfUtc, arguments.dayStart);
+                if (arguments.timeline.paused AND len(arguments.timeline.expectedResumeAtUtc)) {
+                    travelStart = maxDate(travelStart, parseIsoUtc(arguments.timeline.expectedResumeAtUtc));
+                }
+                var travelEnd = dateAdd("n", -arguments.timeline.manualDelayMinutesTotal, arrival);
+                used += max(0, dateDiff("s", travelStart, travelEnd));
+            }
+            return used;
         </cfscript>
     </cffunction>
 

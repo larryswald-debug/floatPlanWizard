@@ -233,7 +233,7 @@
                         v-model="fp.FLOATPLAN.RETURN_TIMEZONE"
                         :class="{ 'is-invalid': hasError('RETURN_TIMEZONE') }"
                         :aria-invalid="hasError('RETURN_TIMEZONE') ? 'true' : 'false'"
-                        @change="clearFieldError('RETURN_TIMEZONE')"
+                        @change="handleReturnTimezoneInput()"
                         required
                     >
                         <option value="">Select time zone</option>
@@ -375,6 +375,27 @@
                         </span>
                     </button>
                 </div>
+                <div v-if="showPlannedDelays" class="mt-3">
+                    <h3 class="h6">Planned delay after arrival</h3>
+                    <fieldset v-for="stop in plannedDelayRows" :key="stop.legOrder" class="border rounded p-3 mb-2" :disabled="isSaving">
+                        <legend class="float-none w-auto h6 mb-2">Leg {{ stop.legOrder }} · {{ stop.endName }}</legend>
+                        <div class="row gx-2">
+                            <label v-for="unit in ['days', 'hours', 'minutes']" :key="unit" class="col">
+                                <span class="small text-capitalize">{{ unit }}</span>
+                                <input type="text" inputmode="numeric" class="form-control form-control-sm" :value="stop[unit]"
+                                       :aria-label="'Leg ' + stop.legOrder + ' delay ' + unit"
+                                       @input="editPlannedDelay(stop, unit, $event.target.value)">
+                            </label>
+                        </div>
+                        <div v-if="scheduleByLeg[stop.legOrder] && scheduleByLeg[stop.nextLegOrder]" class="small mt-2">
+                            <div v-if="scheduleByLeg[stop.legOrder].arrival">Arrival: {{ scheduleByLeg[stop.legOrder].arrival }}</div>
+                            <div v-if="scheduleByLeg[stop.nextLegOrder].departure">Next departure: {{ scheduleByLeg[stop.nextLegOrder].departure }}</div>
+                        </div>
+                    </fieldset>
+                    <p v-if="plannedDelayError || scheduleError" class="small text-danger mb-0" role="alert">{{ plannedDelayError || scheduleError }}</p>
+                    <p v-else-if="routeReturnSuggestion.isLoading" class="small mb-0" role="status">Updating route times…</p>
+                    <p v-else-if="suggestedReturnLabel" class="small mb-0"><strong>Suggested return:</strong> {{ suggestedReturnLabel }}</p>
+                </div>
             </section>
 
             <!-- Step 7 -->
@@ -449,7 +470,7 @@
 
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261101-arrival-revision"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261205-planned-leg-delays"></script>
 
 </body>
 </html>
