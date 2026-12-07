@@ -4652,7 +4652,7 @@
     <script id="fpwActiveCruiseV2MapPayload" type="application/json">#fpwV2JsonForScript(mapModel)#</script>
     <script id="fpwActiveCruiseV2WeatherPayload" type="application/json">#fpwV2JsonForScript(weatherModel)#</script>
   </cfif>
-  <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/active-cruise-gps-sharing.js?v=20261202-checkin"></script></cfif>
+  <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/active-cruise-gps-sharing.js?v=20261206-checkin"></script></cfif>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/follow/followMap.js?v=20261115-normal-routes-r1"></script>
   <cfif !request.fpwTripPreview><script src="#encodeForHTMLAttribute(activeCruiseV2BasePath)#/assets/js/app/shared/route-weather-assist.js?v=20260527-cache-bump"></script></cfif>
@@ -6914,15 +6914,14 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
 
   function buildPositionLocationPayload(position) {
     const coords = position && position.coords ? position.coords : {};
+    if (!Number.isFinite(coords.latitude) || Math.abs(coords.latitude) > 90 ||
+        !Number.isFinite(coords.longitude) || Math.abs(coords.longitude) > 180 ||
+        !Number.isFinite(position.timestamp) || position.timestamp <= 0) return null;
     const location = {
       source: 'ACTIVE_CRUISE_WEB',
       latitude: coords.latitude,
       longitude: coords.longitude,
-      capturedAtUtc: new Date(
-        position && typeof position.timestamp === 'number'
-          ? position.timestamp
-          : Date.now()
-      ).toISOString()
+      capturedAtUtc: new Date(position.timestamp).toISOString()
     };
 
     if (typeof coords.accuracy === 'number' && isFinite(coords.accuracy)) {

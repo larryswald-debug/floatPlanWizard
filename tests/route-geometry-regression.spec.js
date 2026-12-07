@@ -4,7 +4,6 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const BASE = "http://localhost:8500/fpw";
-const OUTPUT = path.resolve(".codex-snapshots/bahamas-import-full-rollback-20261115/tests");
 const PASSWORD = "RouteGeometryRegression!2026";
 test.setTimeout(150000);
 
@@ -52,9 +51,10 @@ async function saveGeometry(page) {
   return saved;
 }
 
-test("ordinary My Route geometry, vessel, save/reopen, fuel and timeline remain independent",async({page})=>{
+test("ordinary My Route geometry, vessel, save/reopen, fuel and timeline remain independent",async({page}, info)=>{
+  const OUTPUT = info.outputDir;
   fs.mkdirSync(OUTPUT,{recursive:true});
-  const member="codex-route-geometry-"+Date.now()+"-"+crypto.randomUUID().slice(0,8)+"@example.test";
+  const member="codex-welcome-onboarding-vessel-crud-route-geometry-"+Date.now()+"-"+crypto.randomUUID().slice(0,8)+"@example.test";
   const evidence={member,stages:[],cleanup:[],pageErrors:[],consoleErrors:[],serverErrors:[]};
   const ids={route:0,code:"",waypoints:[],vessels:[],contacts:[],operators:[]};
   page.on("pageerror",error=>evidence.pageErrors.push(error.message));
@@ -213,5 +213,362 @@ test("ordinary My Route geometry, vessel, save/reopen, fuel and timeline remain 
     ]) for(const id of list) evidence.cleanup.push({kind,id,result:await dashboardApi(page,method,id)});
     fs.writeFileSync(path.join(OUTPUT,"normal-route-regression-evidence.json"),JSON.stringify(evidence,null,2));
     for(const entry of evidence.cleanup) expect(entry.result.success,JSON.stringify(entry)).toBe(true);
+    const cleanup = await page.request.get(BASE + "/tests/onboarding-runner.cfm?confirm=RUN_DISPOSABLE_WELCOME_ONBOARDING_TESTS&cleanupOnly=1");
+    expect(lower(await cleanup.json()).cleanup.success).toBe(true);
   }
 });
+
+const memberFixture = BASE + "/tests/member-profile-name-browser-fixture.cfm?confirm=RUN_MEMBER_NAME_BROWSER";
+const actionOf = request => (new URL(request.url()).searchParams.get("action") || "").toLowerCase();
+const isRouteWrite = action => ["routegen_generate", "routegen_update"].includes(action);
+const saveRaceTest = test.extend({
+  saveRun: [async ({request}, use, info) => {
+    const fixture = lower(await (await request.post(memberFixture + "&action=prepare")).json());
+    expect(fixture.ok).toBe(true);
+    const evidence = {memberIds:Object.values(fixture.members).map(m => m.userid), cases:[], browserExceptions:[]};
+    try {
+      await use({fixture, evidence});
+    } finally {
+      const res = await request.post(memberFixture + "&action=cleanup&runKey=" + fixture.runkey,
+        {headers: {"X-FPW-Member-Name-Token": fixture.token}});
+      evidence.cleanup = lower(await res.json());
+      const output = info.outputPath("route-save-evidence.json");
+      fs.writeFileSync(output, JSON.stringify(evidence, null, 2));
+      await info.attach("route-save-evidence", {contentType:"application/json", path:output});
+      expect(evidence.cleanup).toMatchObject({ok:true, remainingusers:0, remainingownedrecords:0});
+    }
+  }, {timeout: 30000}]
+});
+
+// Hold a real response at an exact point in the workflow. Other requests still reach ColdFusion.
+async function observeRouteRequests(page) {
+  const requests = [], gates = new Map(), releases = [];
+  await page.route("**/routeBuilder.cfc?**", async route => {
+    const action = actionOf(route.request());
+    const body = route.request().postDataJSON();
+    requests.push({ action, body });
+    const gate = gates.get(action);
+    if (!gate) return route.continue();
+    gates.delete(action);
+    let options = {};
+    if (gate.changeRequest) options.postData = JSON.stringify(gate.changeRequest(body));
+    const response = await route.fetch(options);
+    gate.arrived(lower(await response.json()));
+    await gate.released;
+    await route.fulfill({ response });
+  });
+  return {
+    requests,
+    hold(action, changeRequest) {
+      let result, release;
+      const released = new Promise(resolve => { release = resolve; });
+      gates.set(action.toLowerCase(), { arrived: body => { result = body; }, released, changeRequest });
+      releases.push(release);
+      return {
+        get response() {
+          return expect.poll(() => result, {message: "Expected " + action + " response", timeout: 8500})
+            .toBeDefined().then(() => result);
+        },
+        release
+      };
+    },
+    releaseAll() { releases.forEach(release => release()); }
+  };
+}
+
+async function prepareSaveRoute(page, member) {
+  await page.goto(BASE + "/app/login.cfm");
+  await page.waitForFunction(() => window.Api?.login);
+  const signedIn = await page.evaluate(({email, password}) => window.Api.login(email, password), {
+    email: member.members.regular.email, password: member.password
+  });
+  expect(signedIn.SUCCESS).toBe(true);
+  await page.goto(BASE + "/app/dashboard.cfm");
+  await page.waitForFunction(() => window.FPW?.DashboardModules?.routeBuilder);
+  await expect(page.locator("#welcomeOnboardingExploreBtn")).toBeVisible();
+  await page.locator("#welcomeOnboardingExploreBtn").click();
+  await expect(page.locator("#welcomeOnboardingModal")).toBeHidden();
+  const points = [{ lat: 27.9506, lon: -82.4572 }, { lat: 27.977, lon: -82.827 }];
+  for (const [i, point] of points.entries()) {
+    success(await dashboardApi(page, "saveWaypoint", {waypoint: {
+      WAYPOINTID: 0, WAYPOINTNAME: "Race port " + i, LATITUDE: String(point.lat), LONGITUDE: String(point.lon), NOTES: ""
+    }}));
+  }
+  const waypoints = success(await dashboardApi(page, "getWaypoints", {limit: 10})).waypoints;
+  const port = i => waypoints.find(w => w.waypointname === "Race port " + i).waypointid;
+  const source = success(await api(page, "createUserRoute", {route_name: "Save timing"})).route_id;
+  const other = success(await api(page, "createUserRoute", {route_name: "Different route"})).route_id;
+  success(await api(page, "setUserRouteStartWaypoint", {route_id: source, start_waypoint_id: port(0)}));
+  const legs = success(await api(page, "addWaypointLegToUserRoute", {route_id: source, end_waypoint_id: port(1)})).legs;
+  return { source, other, points, leg: legs[0].route_leg_id, defaultNm: Number(legs[0].dist_nm) };
+}
+
+for (const mode of ["new", "reopened"]) {
+  saveRaceTest(mode + " Route Generator Save owns its preview through geometry, edits and cancellation", async ({page, saveRun}, info) => {
+    page.setDefaultTimeout(8000);
+    await page.setViewportSize({width: 1440, height: 1000});
+    await page.addInitScript(() => { window.__FPW_ENABLE_TEST_HOOKS = true; });
+    const fixture = saveRun.fixture, evidence = saveRun.evidence.cases, errors = saveRun.evidence.browserExceptions;
+    saveRun.evidence.mode = mode;
+    page.on("pageerror", error => errors.push(error.message));
+    let traffic;
+    try {
+      const route = await prepareSaveRoute(page, fixture);
+      const initial = {route_type: "my_route", route_id: route.source, route_name: "Save timing", start_date: "2026-12-06",
+        cruising_speed: "20", underway_hours_per_day: "6.5", weather_factor_pct: "0"};
+      const code = mode === "reopened" ? success(await api(page, "routegen_generate", initial)).route_code : "";
+      const button = page.locator(mode === "new" ? "#routeGenGenerateBtn" : "#routeGenSaveBtn");
+      const modal = page.locator("#routeBuilderModal"), weather = page.locator("#routeGenWeatherFactorPct");
+      const write = mode === "new" ? "routegen_generate" : "routegen_update";
+      const preview = "previewuserroute";
+      traffic = await observeRouteRequests(page);
+      async function open() {
+        if (await modal.isVisible()) {
+          await page.locator("#routeGenCloseBtn").click();
+          await expect(modal).toBeHidden();
+        }
+        await page.evaluate(({source, code}) => {
+          const builder = window.FPW.DashboardModules.routeBuilder;
+          return code ? builder.openEditorForRoute(code) : builder.openSavedRoute(source);
+        }, {source: route.source, code});
+        await expect(modal).toBeVisible();
+        const tour = page.getByRole("button", {name:"Close route generator tour",exact:true});
+        if (await tour.isVisible()) await tour.click();
+        await expect(button).toBeEnabled();
+        await expect(page.locator('[data-my-route-action="edit-geometry"]').first()).toBeVisible();
+      }
+      async function checkSave(label, perform, expectedWeather) {
+        info.annotations.push({type:"scenario", description:label});
+        const from = traffic.requests.length;
+        const [written] = await Promise.all([page.waitForResponse(r => actionOf(r) === write, {timeout: 15000}), perform()]);
+        expect(written.ok()).toBe(true);
+        const result = success(await written.json());
+        await expect(page.locator("#routeGenSaveBtn")).toBeVisible();
+        await expect(page.locator("#routeGenSaveBtn")).toBeEnabled();
+        const events = traffic.requests.slice(from);
+        const writes = events.filter(x => isRouteWrite(x.action));
+        expect(writes.map(x => x.action), label).toEqual([write]);
+        const writeIndex = events.indexOf(writes[0]);
+        const validated = events.slice(0, writeIndex).filter(x => x.action === preview).at(-1);
+        expect(validated?.body, label).toEqual(writes[0].body);
+        const saved = success(await api(page, "routegen_geteditcontext", {route_code: result.route_code}));
+        expect(Number(saved.inputs.route_id)).toBe(route.source);
+        expect(Number(saved.inputs.weather_factor_pct)).toBe(expectedWeather);
+        if (writes[0].body.underway_hours_per_day) {
+          expect(Number(saved.inputs.underway_hours_per_day)).toBe(Number(writes[0].body.underway_hours_per_day));
+        }
+        if (code) expect(result.route_code).toBe(code);
+        evidence.push({label, write, httpStatus: written.status(), writes: writes.length, route: result.route_id, weather: expectedWeather,
+          samePreviewAndWrite: true, actions: events.map(x => x.action)});
+        return result.route_code;
+      }
+      async function checkNoWrite(label, perform) {
+        info.annotations.push({type:"scenario", description:label});
+        const from = traffic.requests.length;
+        await perform();
+        await expect(button).toBeEnabled();
+        await page.waitForLoadState("networkidle");
+        const events = traffic.requests.slice(from);
+        expect(events.filter(x => isRouteWrite(x.action)), label).toHaveLength(0);
+        evidence.push({label, writes: 0, actions: events.map(x => x.action)});
+      }
+      async function editGeometry() {
+        await page.locator('[data-my-route-action="edit-geometry"]').first().click();
+        await expect(page.locator("#routeGenLegMap")).toBeVisible();
+        await expect(page.locator("#routeGenLegMapStatus")).toContainText(/geometry|override/i);
+        const drawn = await page.evaluate(points => window.FPW.DashboardModules.routeBuilder.test.setDraftGeometry(points),
+          [route.points[0], {lat: 27.86, lon: -82.64}, route.points[1]]);
+        expect(drawn).toBe(true);
+      }
+      async function clickLeavingWeatherField(value) {
+        await button.scrollIntoViewIfNeeded();
+        await weather.fill(value);
+        const point = await button.evaluate(el => {
+          const box = el.getBoundingClientRect(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+          return { x, y, hitsSave: document.elementFromPoint(x, y) === el };
+        });
+        expect(point.hitsSave).toBe(true);
+        await page.mouse.click(point.x, point.y);
+      }
+
+      await open();
+      await checkSave("ordinary Save while leaving an edited field", async () => {
+        await page.locator("#routeGenUnderwayHoursPerDay").fill("6.50");
+        await clickLeavingWeatherField("7");
+      }, 7);
+
+      await open();
+      await checkSave("pending timer and equivalent Load during slow Save preview", async () => {
+        const hold = traffic.hold(preview);
+        const from = traffic.requests.length;
+        await clickLeavingWeatherField("11");
+        expect((await hold.response).success).toBe(true);
+        const count = traffic.requests.filter(x => x.action === preview).length;
+        await page.locator("#routeGenMyRouteLoadBtn").click();
+        await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300))); // past the 250 ms debounce
+        expect(traffic.requests.filter(x => x.action === preview)).toHaveLength(count);
+        const pending = traffic.requests.slice(from);
+        expect(pending.filter(x => x.action === preview)).toHaveLength(1);
+        expect(pending.filter(x => isRouteWrite(x.action))).toHaveLength(0);
+        hold.release();
+      }, 11);
+
+      await open();
+      await checkSave("older automatic preview already in flight", async () => {
+        const older = traffic.hold(preview);
+        await weather.fill("13");
+        await weather.press("Tab");
+        expect((await older.response).success).toBe(true);
+        const own = traffic.hold(preview);
+        await button.click();
+        expect((await own.response).success).toBe(true);
+        older.release();
+        own.release();
+      }, 13);
+
+      for (const revert of [false, true]) {
+        await open();
+        await editGeometry();
+        const action = revert ? "clearroutelegoverridegeometry" : "saveroutelegoverridegeometry";
+        let geometry;
+        const savedCode = await checkSave((revert ? "revert" : "override") + " in flight with reload and form timer", async () => {
+          const mutation = traffic.hold(action), reload = traffic.hold("getuserroute");
+          await page.locator(revert ? "#routeGenLegRevertBtn" : "#routeGenLegSaveBtn").click();
+          geometry = success(await mutation.response);
+          await page.locator("#routeGenLegOverlayCloseBtn").click();
+          await weather.fill(revert ? "17" : "15");
+          const from = traffic.requests.length;
+          await button.click();
+          expect(traffic.requests.slice(from).some(x => x.action === preview || isRouteWrite(x.action))).toBe(false);
+          mutation.release();
+          expect((await reload.response).success).toBe(true);
+          expect(traffic.requests.slice(from).some(x => x.action === preview || isRouteWrite(x.action))).toBe(false);
+          reload.release();
+        }, revert ? 17 : 15);
+        const output = success(await api(page, "getTimeline", {routeCode: savedCode}));
+        const expectedNm = revert ? route.defaultNm : Number(geometry.computed_nm);
+        expect(Number(output.totals.total_nm)).toBeCloseTo(expectedNm, 2);
+        await expect(page.locator("#routeGenLegOverlayCloseBtn")).toBeHidden();
+      }
+
+      await open();
+      await editGeometry();
+      await checkNoWrite("server rejects a pending geometry operation", async () => {
+        const rejected = traffic.hold("saveroutelegoverridegeometry", body => ({...body, route_leg_id: 0}));
+        await page.locator("#routeGenLegSaveBtn").click();
+        expect((await rejected.response).success).toBe(false);
+        await page.locator("#routeGenLegOverlayCloseBtn").click();
+        await button.click();
+        rejected.release();
+        await expect(page.locator("#routeGenError")).toContainText("valid preview");
+      });
+      await checkNoWrite("failed geometry still blocks stale inputs", async () => { await button.click(); });
+
+      // Retry the same leg. Its write has succeeded when Save is clicked, but the route reload
+      // and an older automatic preview are both still in flight.
+      await editGeometry();
+      await checkSave("successful geometry retry with reload and older preview pending", async () => {
+        const reload = traffic.hold("getuserroute");
+        await page.locator("#routeGenLegSaveBtn").click();
+        expect((await reload.response).success).toBe(true);
+        await page.locator("#routeGenLegOverlayCloseBtn").click();
+        const older = traffic.hold(preview);
+        await weather.fill("19");
+        await weather.press("Tab");
+        expect((await older.response).success).toBe(true);
+        const from = traffic.requests.length;
+        await button.click();
+        older.release();
+        expect(traffic.requests.slice(from).some(x => x.action === preview || isRouteWrite(x.action))).toBe(false);
+        reload.release();
+      }, 19);
+
+      await open();
+      await editGeometry();
+      await checkNoWrite("server rejects the geometry route reload", async () => {
+        const reload = traffic.hold("getuserroute", body => ({...body, route_id:0}));
+        await page.locator("#routeGenLegRevertBtn").click();
+        expect((await reload.response).success).toBe(false);
+        await page.locator("#routeGenLegOverlayCloseBtn").click();
+        await button.click();
+        reload.release();
+        await expect(page.locator("#routeGenError")).toContainText("valid preview");
+      });
+
+      await open();
+      await editGeometry();
+      await checkNoWrite("a late geometry reload cannot replace another open route", async () => {
+        const reload = traffic.hold("getuserroute");
+        await page.locator("#routeGenLegSaveBtn").click();
+        expect((await reload.response).success).toBe(true);
+        await page.locator("#routeGenLegOverlayCloseBtn").click();
+        await button.click();
+        await page.locator("#routeGenCloseBtn").click();
+        await expect(modal).toBeHidden();
+        await page.evaluate(id => window.FPW.DashboardModules.routeBuilder.openSavedRoute(id), route.other);
+        const selected = page.locator("#routeGenMyRouteSelect");
+        await expect(selected).toHaveValue(String(route.other));
+        const released = page.waitForResponse(r => actionOf(r) === "getuserroute"
+          && Number(r.request().postDataJSON().route_id) === route.source);
+        reload.release();
+        await (await released).finished();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+        await expect(selected).toHaveValue(String(route.other));
+      });
+
+      await open();
+      await checkSave("edits after the write was sent preserve the saved route identity", async () => {
+        const held = traffic.hold(write);
+        await weather.fill("21");
+        await button.click();
+        expect((await held.response).success).toBe(true);
+        await weather.fill("22");
+        held.release();
+      }, 21);
+
+      await open();
+      await checkNoWrite("server rejects the Save preview", async () => {
+        const rejected = traffic.hold(preview, body => ({...body, route_id: 0}));
+        await button.click();
+        expect((await rejected.response).success).toBe(false);
+        rejected.release();
+        await expect(page.locator("#routeGenError")).toContainText("valid preview");
+      });
+      await checkNoWrite("required route name", async () => {
+        await page.locator("#routeGenRouteName").fill("");
+        await button.click();
+        await expect(page.locator("#routeGenError")).toContainText("route name");
+      });
+
+      await open();
+      await checkNoWrite("close while the preview is in flight", async () => {
+        const hold = traffic.hold(preview);
+        await button.click();
+        expect((await hold.response).success).toBe(true);
+        await page.locator("#routeGenCloseBtn").click();
+        await expect(modal).toBeHidden();
+        hold.release();
+      });
+
+      await open();
+      await checkNoWrite("change source route before preview returns", async () => {
+        const hold = traffic.hold(preview);
+        await button.click();
+        expect((await hold.response).success).toBe(true);
+        await page.locator("#routeGenMyRouteSelect").selectOption(String(route.other));
+        hold.release();
+      });
+      await open();
+      await checkNoWrite("change inputs during the preview timeline calculation", async () => {
+        const hold = traffic.hold("generatecruisetimeline");
+        await button.click();
+        expect((await hold.response).success).toBe(true);
+        await weather.fill("23");
+        hold.release();
+      });
+      expect(errors).toEqual([]);
+    } finally {
+      if (traffic) traffic.releaseAll();
+    }
+  });
+}

@@ -1023,6 +1023,12 @@
                     <span class="fpw-monitoring-mini-pill">#encodeForHTML(fpwMonitoringText(fpwMonitoringGet(gpsStruct, "gpsQualityLabel"), "Quality unknown"))#</span>
                   </div>
                   <div class="fpw-monitoring-history-grid">
+                    <cfif gpsHasGps>
+                      <div class="fpw-monitoring-history-field">
+                        <div class="fpw-monitoring-muted small">Coordinates</div>
+                        <strong>#encodeForHTML(fpwMonitoringCoordinate(gpsStruct.latitude))#, #encodeForHTML(fpwMonitoringCoordinate(gpsStruct.longitude))#</strong>
+                      </div>
+                    </cfif>
                     <div class="fpw-monitoring-history-field">
                       <div class="fpw-monitoring-muted small">Accuracy</div>
                       <strong>#encodeForHTML(fpwMonitoringText(fpwMonitoringGet(gpsStruct, "accuracyLabel"), "--"))#</strong>

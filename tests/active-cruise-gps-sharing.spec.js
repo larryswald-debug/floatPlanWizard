@@ -1,162 +1,142 @@
 const { test } = require('@playwright/test');
 
-const base = process.env.FPW_GPS02_BASE;
-const trip = Number(process.env.FPW_GPS02_TRIP);
-test.skip(!base || process.env.FPW_GPS02_ISOLATED !== 'true', 'Requires a disposable isolated GPS-02 captain and trip.');
-
-async function shot(page, panel, path, width) {
-  await page.setViewportSize({width, height:1450});
-  await panel.evaluate(el => window.scrollTo(0, Math.max(0, scrollY + el.getBoundingClientRect().top - 260)));
-  await page.waitForFunction(() => {
-    const el=document.querySelector('#fpwV2ActionPanel');
-    const r=el.getBoundingClientRect();
-    const top=document.elementFromPoint(r.left+r.width/2, r.top+12);
-    return el.contains(top);
-  }, undefined, {timeout:7000});
-  await panel.screenshot({path});
-}
-
-async function verifyPreferences(page, base, shot) {
-  const panel = page.locator('#fpwV2ActionPanel'), toggle = panel.getByRole('switch');
-  const state = panel.locator('#acGpsState');
-  const status = async text => page.waitForFunction(t => document.querySelector('#acGpsState')?.textContent.includes(t), text);
-  await status('Choosing a check-in');
-  const initial = await toggle.getAttribute('aria-checked');
-  if (initial !== 'true') throw Error('Expected a new trip with sharing On.');
-  await shot('unconfirmed');
-  let unblock;
-  const hold = new Promise(r => { unblock = r; });
-  const prefRoute = /tripGpsSharing\.cfc.*action=setPreference/i;
-  await page.route(prefRoute, async route => { await hold; await route.continue(); }, {times:1});
-  await toggle.focus(); await toggle.press('Space'); await status('Waiting for FPW');
-  const pending = await toggle.getAttribute('aria-checked');
-  await shot('preference-pending'); unblock(); await status('GPS sharing is off');
-  await shot('off'); await page.reload({waitUntil:'domcontentloaded'}); await status('GPS sharing is off');
-  if (await toggle.getAttribute('aria-checked') !== 'false') throw Error('Off did not persist.');
-  await page.route(prefRoute, route => route.abort(), {times:1});
-  await toggle.press('Enter'); await status('has not confirmed'); await shot('preference-error');
-  if(await toggle.getAttribute('aria-checked')!=='false') throw Error('An unacknowledged On was displayed.');
-  await panel.locator('[data-gps-retry]').click(); await status('Choosing a check-in'); await shot('on');
-  const unavailable = /tripGpsSharing\.cfc.*action=getState/i;
-  await page.route(unavailable,route=>route.abort()); await page.reload({waitUntil:'domcontentloaded'});
-  await status('currently unavailable'); await shot('state-unavailable'); await page.unroute(unavailable);
-  await panel.locator('[data-gps-retry]').click();await status('Choosing a check-in');
-  return {initial, duringOffRequest:pending, acknowledgedOffPersisted:true, failedOnRetainedOff:true, readRecovered:true};
-}
-
-async function verifyLostResponse(page, base, shot) {
-  const panel=page.locator('#fpwV2ActionPanel'), status=panel.locator('#acGpsState');
-  await page.waitForFunction(()=>document.querySelector('#acGpsState')?.textContent.includes('Choosing'));
-  const context=page.context(), origin=new URL(base).origin;
-  await context.grantPermissions(['geolocation'], {origin});
-  await page.route(/tripGpsSharing\.cfc.*action=confirmPublication/i, async route=>{
-    const approved=await route.fetch();
-    await context.setGeolocation({latitude:36.82,longitude:-75.96,accuracy:18});
-    await route.fulfill({response:approved});
-  },{times:1});
-  const endpoint=/floatplan\.cfc.*action=checkin/i;
-  const attempts=[];let committed;
-  await page.route(endpoint,async route=>{
-    const request=route.request().postDataJSON();attempts.push(request);
-    const response=await route.fetch(); committed=await response.json();await route.abort();
-  },{times:1});
-  await panel.getByRole('button',{name:/On Track/}).dblclick({force:true});
-  await page.waitForFunction(()=>document.querySelector('#fpwV2ActionFeedback')?.textContent.includes('not yet been confirmed'));
-  if (!committed || !(committed.SUCCESS || committed.success) || committed.gpsDisposition!=='ACCEPTED') throw Error('Lost-response test did not reach a committed shared GPS check-in: '+JSON.stringify(committed));
-  await shot('delivery-unconfirmed');
-  const protectedPending=await page.evaluate(()=>{
-    const key=Object.keys(sessionStorage).find(k=>k.startsWith('fpw.web.checkin.'));
-    const raw=key?sessionStorage.getItem(key):'';
-    return Boolean(raw && JSON.parse(raw).sealed && !raw.includes('latitude') && !raw.includes('publicationIntent'));
-  });
-  await page.reload({waitUntil:'domcontentloaded'});
-  const next=page.waitForResponse(endpoint);
-  await panel.locator('[data-gps-retry]').click();
-  const replay=await next;const replayRequest=replay.request().postDataJSON();
-  const replayBody=await replay.json();
-  if (JSON.stringify(attempts[0])!==JSON.stringify(replayRequest) ||
-      Object.keys(committed).some(k=>committed[k]!==replayBody[k])) throw Error('Retry changed the original submission or acknowledgement.');
-  await page.waitForFunction(()=>document.querySelector('#acGpsState')?.textContent.includes('sharing is active'));
-  await shot('active');
-  return {firstCommitted:true,replayMatched:true,sameId:attempts[0].webSubmissionId===replayRequest.webSubmissionId,
-    captured:true,sealedDuringUncertainty:protectedPending,acknowledged:replayBody.SUCCESS || replayBody.success,
-    tabRecordCleared:await page.evaluate(()=>!Object.keys(sessionStorage).some(k=>k.startsWith('fpw.web.checkin.')))};
-}
-
-async function verifyAcquisitionFailures(page, base, shot) {
-  const outcomes=[];
-  for(const mode of ['denied','timeout','cancel']) {
-    await page.evaluate(value=>{
-      window.gps02Observed=[];
-      Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:(ok,fail,opts)=>{
-        window.gps02Observed.push(opts.maximumAge);
-        if(value!=='cancel') fail({code:value==='denied'?1:3});
-      }});
-    },mode);
-    await page.waitForFunction(()=>document.querySelector('#acGpsState')?.textContent.includes('Choosing'));
-    const submission=page.waitForResponse(r=>r.url().includes('floatplan.cfc') && r.url().includes('action=checkin') && r.request().method()==='POST');
-    await page.locator('#fpwV2ActionPanel').getByRole('button',{name:/On Track/}).click();
-    if(mode==='cancel')await page.locator('[data-gps-no-fix]').click();
-    const ack=await submission, body=ack.request().postDataJSON(), result=await ack.json();
-    if(!(result.SUCCESS || result.success) || body.location || body.publicationIntent)throw Error('GPS-free check-in was not safely acknowledged: '+mode);
-    await page.waitForFunction(()=>document.querySelector('#fpwV2ActionFeedback')?.textContent==='Check-in recorded.');
-    outcomes.push({mode,accepted:true,sentLocation:false});
+async function verifyFollowPositions(browser, base, fixture) {
+  if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) {
+    throw new Error('Disposable check-in tests require a local FPW server.');
   }
-  return outcomes;
-}
-async function verifyPreferenceRace(page, base, shot) {
-  const panel=page.locator('#fpwV2ActionPanel'), box=panel.locator('[data-ac-gps-sharing]');
-  await page.waitForFunction(()=>document.querySelector('#acGpsState')?.textContent.includes('Choosing'));
-  const id=Number(await box.getAttribute('data-trip'));
-  const other=await page.context().browser().newContext({storageState:await page.context().storageState()});
-  let captures=0;
+  const captain = await browser.newContext({
+    permissions: ['geolocation'], geolocation: { latitude: 27.11111, longitude: -82.22222, accuracy: 9 }
+  });
+  const visitor = await browser.newContext();
+  const page = await captain.newPage();
+  const follow = await visitor.newPage();
+  const requireResult = (ok, message) => { if (!ok) throw new Error(message); };
   try {
-    const token=(await (await other.request.get(base+'/api/v1/auth.cfc?method=bootstrap')).json()).CSRF_TOKEN;
-    async function choose(enabled) {
-      const url=base+'/api/v1/tripGpsSharing.cfc?method=handle&action=';
-      const state=await (await other.request.get(url+'getState&floatPlanId='+id)).json();
-      const op=await page.evaluate(()=>crypto.randomUUID());
-      const resp=await (await other.request.post(url+'setPreference',{headers:{'X-CSRF-Token':token},
-        data:{floatPlanId:id,expectedRevision:state.revision,operationId:op,enabled}})).json();
-      if(resp.enabled!==enabled)throw Error('Second browser preference did not commit.');
-    }
-    await page.exposeFunction('gps02CaptureStarted',()=>{captures++;});
-    await page.evaluate(()=>{Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:ok=>{
-      window.gps02Resume=()=>ok({timestamp:Date.now(),coords:{latitude:36.8,longitude:-75.9,accuracy:12}});window.gps02CaptureStarted();
-    }});});
-    await panel.getByRole('button',{name:/On Track/}).click();
-    await page.waitForFunction(()=>typeof window.gps02Resume==='function');
-    await choose(false);await choose(true);
-    const response=page.waitForResponse(r=>r.url().includes('floatplan.cfc') && r.url().includes('action=checkin'));
-    await page.evaluate(()=>window.gps02Resume());const invalid=await (await response).json();
-    if(invalid.recorded!==false || invalid.ERROR!=='STALE_PREFERENCE_REVISION')throw Error('Stale capture unexpectedly accepted: '+invalid.ERROR);
-    await page.waitForFunction(()=>!document.querySelector('[data-gps-private]')?.hidden);
-    await shot('stale-gps-safe-checkin');
-    await page.evaluate(()=>Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:(ok,fail)=>fail({code:1})}));
-    const safe=page.waitForResponse(r=>r.url().includes('floatplan.cfc')&&r.url().includes('action=checkin'));
-    await panel.locator('[data-gps-private]').click();const ack=await safe;
-    const b=ack.request().postDataJSON(),result=await ack.json();
-    if(!(result.success || result.SUCCESS) || b.location || b.publicationIntent)throw Error('Explicit private recovery failed.');
-    return {captures,delayedFixRejected:invalid.ERROR,explicitPrivateCheckin:true};
-  } finally {await other.close();}
+    requireResult(fixture.SUCCESS, 'Fixture setup failed.');
+    await page.goto(base + '/app/login.cfm');
+    await page.waitForFunction(() => typeof window.Api?.login === 'function');
+    const loggedIn = await page.evaluate(async ([email, password]) => (await window.Api.login(email, password)).SUCCESS,
+      [fixture.ownerEmail, fixture.fixture + 'owner']);
+    requireResult(loggedIn, 'Fixture login failed.');
+    const cruise = base + '/app/active-cruise.cfm?floatPlanId=' + fixture.floatPlanId;
+    const checkin = async () => {
+      const button = page.locator('[data-ac-v2-action="checkin"]').filter({hasText: /On Track/i}).first();
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('action=checkin')),
+        button.click()
+      ]);
+      const result = await response.json();
+      requireResult(result.SUCCESS || result.success, 'Web check-in failed (' + (result.ERROR || response.status()) + ').');
+      await page.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('fpw.web.checkin.')));
+      return response.request().postDataJSON();
+    };
+    await page.goto(cruise);
+    const first = await checkin();
+    requireResult(first.location.latitude === 27.11111 && first.location.longitude === -82.22222,
+      'The website did not send the acquired coordinates.');
+    await page.goto(cruise);
+    await page.evaluate(() => Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+      value: (_ok, fail) => fail({code: 1}), configurable: true
+    }));
+    const denied = await checkin();
+    requireResult(!denied.location && denied.webSubmissionId !== first.webSubmissionId,
+      'A denied location must produce an independent GPS-free check-in.');
+
+    await page.goto(cruise);
+    await captain.setGeolocation({latitude: 31.25252, longitude: -80.35353, accuracy: 8});
+    const checkinRoute = /floatplan\.cfc\?.*action=checkin/i;
+    let attempted;
+    await page.route(checkinRoute, async route => {
+      attempted = route.request().postDataJSON();
+      await route.abort('internetdisconnected');
+    }, {times: 1});
+    await page.locator('[data-ac-v2-action="checkin"]').filter({hasText: /On Track/i}).first().click();
+    await page.locator('#fpwV2ActionFeedback').filter({hasText: /not yet been confirmed/}).waitFor({state: 'attached'});
+    requireResult(attempted?.location.latitude === 31.25252 && !!attempted.offlineCreatedAtUtc, 'Offline web report lost its original fix or time.');
+    await page.reload();
+    await captain.setGeolocation({latitude: 35, longitude: -79, accuracy: 5});
+    const retry = page.waitForResponse(r => r.request().method() === 'POST' && checkinRoute.test(r.url()) &&
+      !r.request().postDataJSON().reconcileOnly);
+    await page.locator('[data-ac-v2-action="checkin"]').filter({hasText: /On Track/i}).first().click();
+    const replay = await retry;
+    const replayResult = await replay.json();
+    requireResult(replayResult.SUCCESS || replayResult.success, 'Offline web retry failed.');
+    const retried = replay.request().postDataJSON();
+    requireResult(retried.webSubmissionId === attempted.webSubmissionId &&
+      retried.offlineCreatedAtUtc === attempted.offlineCreatedAtUtc &&
+      JSON.stringify(retried.location) === JSON.stringify(attempted.location), 'Offline retry replaced the original coordinates or time.');
+
+    const mobile = {
+      floatPlanId: fixture.floatPlanId, mobileSubmissionId: 'fpw-mobile-' + first.webSubmissionId, status: 'Delayed',
+      offlineCreatedAtUtc: '2026-01-03T10:01:00.345Z',
+      location: {latitude: 0, longitude: 45.12345, accuracyMeters: 5, capturedAtUtc: '2026-01-03T10:00:00.123Z'}
+    };
+    const token = await page.evaluate(() => window.Api.getAuthCsrfToken());
+    const sync = async () => (await captain.request.post(base + '/api/v1/companion.cfc?method=handle&action=checkin', {
+      headers: {'X-CSRF-Token': token}, data: mobile
+    })).json();
+    requireResult((await sync()).SUCCESS && (await sync()).duplicate, 'Companion sync or replay failed.');
+
+    const gps = async invite => {
+      const response = await visitor.request.post(base + '/api/v1/followGps.cfc?method=latest', {
+        data: {streamId: fixture.streamId, invite, includeEntries: true}
+      });
+      requireResult(response.headers()['cache-control'] === 'private, no-store', 'GPS response may be cached.');
+      return response.json();
+    };
+    const latest = await gps(fixture.followToken);
+    requireResult(latest.latitude === 31.25252 && latest.longitude === -80.35353 && Object.keys(latest.entries).length === 3,
+      'The Follow map must keep the newest acquired position when an older fix synchronizes.');
+    const wrong = await gps('invalid-invitation');
+    requireResult(!wrong.hasLocation && Object.keys(wrong.entries).length === 0, 'An invalid invite received coordinates.');
+    const url = base + '/app/follow.cfm?slug=' + encodeURIComponent(fixture.followSlug) + '&t=';
+    await follow.goto(url + encodeURIComponent(fixture.followToken));
+    const rows = follow.locator('#followTrackLogList .follow-track-log-row');
+    await rows.filter({hasText: '0.00000, 45.12345'}).waitFor();
+    requireResult(await rows.count() === 4, 'The Track Log did not contain exactly four separate check-ins.');
+    requireResult(await rows.filter({hasText: 'No GPS attached'}).count() === 1 &&
+      await rows.filter({hasText: '27.11111, -82.22222'}).count() === 1, 'Track Log entries borrowed or lost GPS.');
+    await follow.locator('.follow-reported-gps-pin').waitFor();
+    await follow.evaluate(() => {
+      const focus = window.FPWFollowMap.focusPoint;
+      window.FPWFollowMap.focusPoint = (lat, lon, label) => {
+        window.selectedCheckinPoint = [lat, lon];
+        return focus(lat, lon, label);
+      };
+    });
+    await rows.filter({hasText: '0.00000, 45.12345'}).click();
+    await follow.locator('.leaflet-tooltip').filter({hasText: 'Delayed check-in'}).waitFor();
+    const focused = await follow.evaluate(() => window.selectedCheckinPoint);
+    requireResult(focused[0] === 0 && focused[1] === 45.12345, 'The selected entry focused a different position.');
+    const fullMap = url.replace('/app/follow.cfm?', '/app/follow-full-map.cfm?');
+    await follow.goto(fullMap + encodeURIComponent(fixture.followToken));
+    await follow.locator('.follow-reported-gps-pin').waitFor();
+    await follow.goto(url + 'invalid-invitation');
+    requireResult(!/45\.12345|27\.11111/.test(await follow.locator('body').innerText()), 'The revoked view displayed coordinates.');
+    await page.goto(base + '/app/monitoring.cfm?floatPlanId=' + fixture.floatPlanId);
+    const history = page.locator('.fpw-monitoring-history-card');
+    await history.filter({hasText: '31.252520, -80.353530'}).waitFor();
+    await history.filter({hasText: '27.111110, -82.222220'}).waitFor();
+    await history.filter({hasText: '0.000000, 45.123450'}).waitFor();
+    requireResult(await history.filter({hasText: 'No GPS with this check-in'}).count() === 1, 'Monitoring misreported the GPS-free check-in.');
+    return {checkins: 4, withGps: 3, withoutGps: 1, offlineWebReplay: true, offlineCompanionReplay: true, map: true, fullMap: true, monitoring: true, inviteAccess: true};
+  } finally {
+    await visitor.close();
+    await captain.close();
+  }
 }
 
-test('Active Cruise sharing, interrupted delivery, failed GPS and changed consent', async ({page}, testInfo) => {
-  test.setTimeout(240000);
-  if (!['localhost','127.0.0.1'].includes(new URL(base).hostname) || !trip) throw Error('Expected a disposable loopback trip.');
-  const ctx=page.context();
-  await ctx.route('**/*',r=>new URL(r.request().url()).origin===new URL(base).origin ? r.continue() : r.abort());
-  const boot=await (await ctx.request.get(base+'/api/v1/auth.cfc?method=bootstrap')).json();
-  const auth=await (await ctx.request.post(base+'/api/v1/auth.cfc?method=handle',{data:{
-    action:'login',email:process.env.FPW_GPS02_EMAIL,password:process.env.FPW_GPS02_PASSWORD,csrfToken:boot.CSRF_TOKEN}})).json();
-  if(!auth.AUTH)throw Error('Disposable captain sign-in failed.');
-  const preflight=await (await ctx.request.get(base+'/api/v1/tripGpsSharing.cfc?method=handle&action=getState&floatPlanId='+trip)).json();
-  if (!preflight.publicationAvailable || preflight.revision !== 0) throw Error('This test requires a new, publication-enabled isolated trip.');
-  await page.goto(base+'/app/active-cruise.cfm?floatPlanId='+trip);
-  const panel=page.locator('#fpwV2ActionPanel');
-  const capture=name=>shot(page,panel,testInfo.outputPath(name+'.png'),390);
-  await test.step('Preference acknowledgement and failures',()=>verifyPreferences(page,base,capture));
-  await test.step('Lost response, refresh and double-click',()=>verifyLostResponse(page,base,capture));
-  await test.step('Permission denied, timeout and cancel',()=>verifyAcquisitionFailures(page,base,capture));
-  await test.step('Changed consent during acquisition',()=>verifyPreferenceRace(page,base,capture));
+test('a permitted web fix and a synchronized Companion fix reach the exact Follow entries', async ({browser, request}) => {
+  test.setTimeout(120000);
+  const base = process.env.FPW_GPS02_BASE || 'http://localhost:8500/fpw';
+  if (!['localhost', '127.0.0.1'].includes(new URL(base).hostname)) throw new Error('Local test stack required.');
+  const harness = base + '/tests/trip-preview-runner.cfm?confirm=RUN_TRIP_PREVIEW_TESTS&action=';
+  const fixture = await (await request.get(harness + 'setup&activeScheduled=1')).json();
+  if (!fixture.SUCCESS) throw new Error('The local disposable fixture endpoint is required.');
+  try {
+    await verifyFollowPositions(browser, base, fixture);
+  } finally {
+    const cleaned = await (await request.get(harness + 'cleanup&fixture=' + encodeURIComponent(fixture.fixture))).json();
+    if (!cleaned.SUCCESS) throw new Error('Disposable fixture cleanup failed.');
+  }
 });

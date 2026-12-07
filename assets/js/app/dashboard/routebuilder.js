@@ -48,6 +48,8 @@
     optionReqSeq: 0,
     previewReqSeq: 0,
     previewTimer: 0,
+    routeSave: null,
+    geometryChanges: new Set(),
     routeInteractionLockCount: 0,
     manualOverrides: {
       cruisingSpeed: false
@@ -144,6 +146,10 @@
   function invalidateAsyncResponses() {
     state.optionReqSeq += 1;
     state.previewReqSeq += 1;
+    cancelRouteSave();
+    state.geometryChanges.forEach(function (change) {
+      if (change.failed) state.geometryChanges.delete(change);
+    });
   }
 
   function escapeHtml(value) {
@@ -456,6 +462,10 @@
 
     state.cruiseTimeline.maxHoursPerDay = normalized;
     if (dom.underwayHoursEl && rawValue) {
+      // The timeline formats this field during a preview. Keep the original validated request body.
+      if (state.routeSave && state.routeSave.displayHours === rawValue) {
+        state.routeSave.displayHours = formatted;
+      }
       dom.underwayHoursEl.value = formatted;
     }
     syncCruiseTimelineMaxHoursField(normalized);
@@ -1719,6 +1729,7 @@
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: JSON.stringify({ route_id: routeIdVal })
     }).then(function (payload) {
+      if (opts.isCurrent && !opts.isCurrent()) return null;
       if (!payload || payload.SUCCESS === false) {
         throw new Error(extractApiMessage(payload, "Unable to load My Route."));
       }
@@ -1738,6 +1749,7 @@
       }
       return payload;
     }).catch(function (err) {
+      if (opts.isCurrent && !opts.isCurrent()) return null;
       if (!opts.silentError) {
         showError((err && err.message) ? err.message : "Unable to load My Route.");
       }
@@ -1755,6 +1767,7 @@
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: JSON.stringify({})
     }).then(function (payload) {
+      if (opts.isCurrent && !opts.isCurrent()) return null;
       if (!payload || payload.SUCCESS === false) {
         throw new Error(extractApiMessage(payload, "Unable to load waypoints."));
       }
@@ -1763,6 +1776,7 @@
       renderMyRouteWaypointOptions();
       return payload;
     }).catch(function (err) {
+      if (opts.isCurrent && !opts.isCurrent()) return null;
       state.myRoutes.waypoints = [];
       renderMyRouteWaypointOptions();
       if (!opts.silentError) {
@@ -1774,6 +1788,7 @@
 
   function loadMyRoutes(options) {
     var opts = options || {};
+    var childOptions = { silentError: true, isCurrent: opts.isCurrent };
     beginMyRoutePending();
     return fetchJson(apiUrl("listUserRoutes"), {
       method: "POST",
@@ -1781,6 +1796,7 @@
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: JSON.stringify({ scope: "my_routes" })
     }).then(function (payload) {
+      if (opts.isCurrent && !opts.isCurrent()) return null;
       if (!payload || payload.SUCCESS === false) {
         throw new Error(extractApiMessage(payload, "Unable to load My Routes."));
       }
@@ -1789,7 +1805,8 @@
       state.myRoutes.available = true;
       state.myRoutes.routes = routes;
       renderMyRouteOptions();
-      return loadMyRouteWaypoints({ silentError: true }).then(function () {
+      return loadMyRouteWaypoints(childOptions).then(function () {
+        if (opts.isCurrent && !opts.isCurrent()) return null;
         if (opts.noAutoLoad) {
           state.myRoutes.activeRouteId = 0;
           state.myRoutes.activeRouteName = "";
@@ -1802,7 +1819,7 @@
           return payload;
         }
         if (opts.reloadSelected && state.myRoutes.activeRouteId > 0) {
-          return loadMyRoute(state.myRoutes.activeRouteId, { silentError: true });
+          return loadMyRoute(state.myRoutes.activeRouteId, childOptions);
         }
         var targetRouteId = toInt(
           opts.routeId !== undefined ? opts.routeId :
@@ -1810,7 +1827,7 @@
           0
         );
         if (targetRouteId > 0) {
-          return loadMyRoute(targetRouteId, { silentError: true });
+          return loadMyRoute(targetRouteId, childOptions);
         }
         setMyRouteLegs([]);
         state.myRoutes.startWaypointId = 0;
@@ -1818,6 +1835,8 @@
         return payload;
       });
     }).catch(function (err) {
+      // A failed geometry refresh must leave the selected route available for correction.
+      if (opts.isCurrent) return null;
       state.myRoutes.available = false;
       state.myRoutes.routes = [];
       state.myRoutes.waypoints = [];
@@ -5280,6 +5299,49 @@
     setLegMapStatus("Geometry cleared. Draw a new line, then save override.");
   }
 
+  function geometryRouteKey() {
+    return state.activeRouteType === "my_route"
+      ? "my_route:" + state.myRoutes.activeRouteId
+      : "generated:" + (state.activeRouteCode || state.activeTemplateCode);
+  }
+
+  function trackGeometryChange(leg, work) {
+    var route = geometryRouteKey();
+    var legId = toInt(getLegField(leg, "route_leg_id"), 0) || toInt(getLegField(leg, "segment_id"), 0);
+    var modalSeq = state.modalInitSeq;
+    var change = { route: route, legId: legId, failed: false };
+    state.geometryChanges.forEach(function (previous) {
+      if (previous.failed && previous.route === route && previous.legId === legId) {
+        state.geometryChanges.delete(previous);
+      }
+    });
+    function finish(ok) {
+      change.failed = !ok;
+      if (ok || !isActiveModalInit(modalSeq)) state.geometryChanges.delete(change);
+      return ok;
+    }
+    state.geometryChanges.add(change);
+    change.done = work.then(function (result) {
+      return finish(result !== false);
+    }, function () {
+      return finish(false);
+    });
+  }
+
+  function reloadAfterGeometryChange(routeId, modalSeq) {
+    function isCurrent() {
+      return isActiveModalInit(modalSeq) && state.activeRouteType === "my_route"
+        && state.myRoutes.activeRouteId === routeId
+        && (!dom.myRouteSelectEl || toInt(dom.myRouteSelectEl.value, 0) === routeId);
+    }
+    return loadMyRoutes({ reloadSelected: true, silentError: true, isCurrent: isCurrent }).then(function (route) {
+      if (!isCurrent()) return;
+      if (!route) throw new Error("Unable to load My Route.");
+      // The display refresh can share a waiting Save's preview. Only the reload is its prerequisite.
+      previewRoute(true);
+    });
+  }
+
   function saveLegOverride() {
     var leg = state.selectedLegData;
     var saveMode = getLegOverrideSaveMode(leg);
@@ -5323,6 +5385,7 @@
     }
     state.legMapClearIntent = false;
     state.legMapDraftPoints = points.slice(0);
+    cancelRouteSave();
 
     if (saveMode === "segment") {
       var draftOverride = writeLegOverrideDraft(toInt(getLegField(leg, "segment_id"), 0), {
@@ -5367,7 +5430,9 @@
     setLegMapStatus("Saving override...");
     if (dom.legSaveBtn) dom.legSaveBtn.disabled = true;
 
-    fetchJson(apiUrl(saveAction), {
+    var modalSeq = state.modalInitSeq;
+    var routeKey = geometryRouteKey();
+    var work = fetchJson(apiUrl(saveAction), {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -5377,6 +5442,8 @@
         if (!res || res.SUCCESS === false) {
           throw new Error((res && res.MESSAGE) ? res.MESSAGE : "Unable to save leg override.");
         }
+        if (!isActiveModalInit(modalSeq) || geometryRouteKey() !== routeKey) return;
+        var reload;
         var data = res.DATA || {};
         var source = String(data.source || ((saveMode === "route_leg" || saveMode === "my_route_leg") ? "user_override" : "user_segment"));
         var nm = parseFloat(data.computed_nm);
@@ -5400,17 +5467,7 @@
             refreshTotalsFromLegs();
           }
           state.selectedLegData = (legOrder > 0 ? getLegByOrder(legOrder) : null) || getMyRouteLegById(legRouteLegId) || leg;
-          loadMyRoutes({ reloadSelected: true, silentError: true })
-            .then(function () {
-              var activeMyRouteId = toInt(state.myRoutes.activeRouteId || state.activeRouteId, 0);
-              if (String(state.activeRouteType || "").trim().toLowerCase() !== "my_route" || activeMyRouteId <= 0) {
-                return null;
-              }
-              return previewSelectedMyRoute(true);
-            })
-            .catch(function () {
-              return null;
-            });
+          reload = reloadAfterGeometryChange(payload.route_id, modalSeq);
         } else {
           applyLegUpdate(getLegField(leg, "order_index"), legPatch);
           state.selectedLegData = getLegByOrder(getLegField(leg, "order_index")) || leg;
@@ -5424,17 +5481,20 @@
         state.selectedLegSource = source;
         updateLegMapButtons(state.selectedLegData, true);
         setLegMapStatus("Override saved.");
+        return reload;
       })
       .catch(function (err) {
         if (err && err.code === "UNAUTHORIZED") {
           redirectToLogin();
-          return;
+          return false;
         }
         setLegMapStatus((err && err.message) ? err.message : "Unable to save override.");
+        return false;
       })
       .finally(function () {
         if (dom.legSaveBtn) dom.legSaveBtn.disabled = false;
       });
+    trackGeometryChange(leg, work);
   }
 
   function clearLegOverride() {
@@ -5452,6 +5512,7 @@
       setLegMapStatus("This leg cannot be reverted because no segment data is available.");
       return;
     }
+    cancelRouteSave();
     if (saveMode === "segment") {
       var segmentIdVal = toInt(getLegField(leg, "segment_id"), 0);
       var legOrderVal = toInt(getLegField(leg, "order_index"), 0);
@@ -5467,7 +5528,7 @@
       state.selectedLegSource = "default";
       setLegMapStatus("Reverting draft override...");
       if (dom.legRevertBtn) dom.legRevertBtn.disabled = true;
-      loadLegGeometry(leg, { silent: true })
+      var draftReload = loadLegGeometry(leg, { silent: true })
         .then(function (data) {
           var effectiveNm = fallbackNm;
           var hasEffectiveOverride = false;
@@ -5497,6 +5558,7 @@
         .finally(function () {
           if (dom.legRevertBtn) dom.legRevertBtn.disabled = false;
         });
+      trackGeometryChange(leg, draftReload);
       return;
     }
     if (saveMode === "my_route_leg") {
@@ -5521,7 +5583,9 @@
     }
     setLegMapStatus("Reverting override...");
     if (dom.legRevertBtn) dom.legRevertBtn.disabled = true;
-    fetchJson(apiUrl(clearAction), {
+    var modalSeq = state.modalInitSeq;
+    var routeKey = geometryRouteKey();
+    var work = fetchJson(apiUrl(clearAction), {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -5531,6 +5595,8 @@
         if (!res || res.SUCCESS === false) {
           throw new Error((res && res.MESSAGE) ? res.MESSAGE : "Unable to clear leg override.");
         }
+        if (!isActiveModalInit(modalSeq) || geometryRouteKey() !== routeKey) return;
+        var reload;
         var data = res.DATA || {};
         var defaultNm = parseFloat(data.default_nm);
         var legOrder = toInt(getLegField(leg, "order_index"), 0);
@@ -5550,17 +5616,7 @@
             refreshTotalsFromLegs();
           }
           state.selectedLegData = (legOrder > 0 ? getLegByOrder(legOrder) : null) || getMyRouteLegById(legRouteLegId) || leg;
-          loadMyRoutes({ reloadSelected: true, silentError: true })
-            .then(function () {
-              var activeMyRouteId = toInt(state.myRoutes.activeRouteId || state.activeRouteId, 0);
-              if (String(state.activeRouteType || "").trim().toLowerCase() !== "my_route" || activeMyRouteId <= 0) {
-                return null;
-              }
-              return previewSelectedMyRoute(true);
-            })
-            .catch(function () {
-              return null;
-            });
+          reload = reloadAfterGeometryChange(clearPayload.route_id, modalSeq);
         } else {
           applyLegUpdate(getLegField(leg, "order_index"), clearPatch);
           state.selectedLegData = getLegByOrder(getLegField(leg, "order_index")) || leg;
@@ -5574,18 +5630,23 @@
         state.selectedLegSource = "default";
         updateLegMapButtons(state.selectedLegData, false);
         setLegMapStatus("Override reverted to default.");
-        loadLegGeometry(state.selectedLegData, { silent: true, ignoreSegmentOverride: true });
+        if (isLegMapOverlayOpen()) {
+          loadLegGeometry(state.selectedLegData, { silent: true, ignoreSegmentOverride: true });
+        }
+        return reload;
       })
       .catch(function (err) {
         if (err && err.code === "UNAUTHORIZED") {
           redirectToLogin();
-          return;
+          return false;
         }
         setLegMapStatus((err && err.message) ? err.message : "Unable to clear override.");
+        return false;
       })
       .finally(function () {
         if (dom.legRevertBtn) dom.legRevertBtn.disabled = false;
       });
+    trackGeometryChange(leg, work);
   }
 
   function renderPreviewPayload(payload, fromTimeline) {
@@ -5796,10 +5857,37 @@
     }
   }
 
-  function schedulePreview() {
+  function cancelScheduledPreview() {
     if (state.previewTimer) {
       window.clearTimeout(state.previewTimer);
       state.previewTimer = 0;
+    }
+  }
+
+  function finishRouteSave(save) {
+    if (state.routeSave !== save) return;
+    state.routeSave = null;
+    if (save.editing) endRouteInteractionLock();
+    else if (dom.generateBtn) dom.generateBtn.disabled = isRouteInteractionLocked();
+  }
+
+  function cancelRouteSave() {
+    if (state.routeSave && !state.routeSave.submitted) finishRouteSave(state.routeSave);
+  }
+
+  function routeSaveIsCurrent(save) {
+    if (state.routeSave !== save || !isActiveModalInit(save.modalSeq)) return false;
+    var current = collectFormPayload();
+    if (current.underway_hours_per_day !== save.displayHours) return false;
+    current.underway_hours_per_day = save.payload.underway_hours_per_day;
+    return save.body === JSON.stringify(current);
+  }
+
+  function schedulePreview() {
+    cancelScheduledPreview();
+    if (state.routeSave && !state.routeSave.submitted) {
+      if (routeSaveIsCurrent(state.routeSave)) return;
+      cancelRouteSave();
     }
     state.previewTimer = window.setTimeout(function () {
       state.previewTimer = 0;
@@ -5807,9 +5895,8 @@
     }, 250);
   }
 
-  function previewSelectedMyRoute(forceRefresh) {
-    var routeId = toInt(state.myRoutes.activeRouteId || state.activeRouteId, 0);
-    var payload = collectFormPayload();
+  function previewSelectedMyRoute(forceRefresh, payload, save) {
+    var routeId = toInt(payload.route_id, 0);
     if (routeId <= 0) {
       if (forceRefresh) {
         showError("Select and load a My Route first.");
@@ -5819,7 +5906,6 @@
       return Promise.resolve(null);
     }
 
-    payload.route_id = routeId;
     clearError();
     state.previewReqSeq += 1;
     var seq = state.previewReqSeq;
@@ -5840,7 +5926,7 @@
     })
       .then(function (resPayload) {
         var previewLegsForTimeline = [];
-        if (seq !== state.previewReqSeq) return null;
+        if (seq !== state.previewReqSeq || (save && !routeSaveIsCurrent(save))) return null;
         if (!resPayload || resPayload.SUCCESS === false) {
           throw new Error((resPayload && resPayload.MESSAGE) ? resPayload.MESSAGE : "My Route preview failed.");
         }
@@ -5879,6 +5965,7 @@
           redirectToLogin();
           return null;
         }
+        if (seq !== state.previewReqSeq || (save && !routeSaveIsCurrent(save))) return null;
         showError((err && err.message) ? err.message : "Unable to preview My Route.");
         setStatus("My Route preview failed.");
         return null;
@@ -5888,12 +5975,15 @@
       });
   }
 
-  function previewRoute(forceRefresh) {
-    if (String(state.activeRouteType || "").trim().toLowerCase() === "my_route" && toInt(state.myRoutes.activeRouteId || state.activeRouteId, 0) > 0) {
-      return previewSelectedMyRoute(forceRefresh);
+  function previewRoute(forceRefresh, save) {
+    if (!save && state.routeSave && !state.routeSave.submitted && routeSaveIsCurrent(state.routeSave)) {
+      return state.routeSave.preview;
     }
 
-    var payload = collectFormPayload();
+    var payload = save ? save.payload : collectFormPayload();
+    if (payload.route_type === "my_route" && toInt(payload.route_id, 0) > 0) {
+      return previewSelectedMyRoute(forceRefresh, payload, save);
+    }
     if (!canPreview(payload)) {
       if (forceRefresh) {
         showError("Select a template, start location, end location, and start date to preview.");
@@ -5926,7 +6016,7 @@
       .then(function (resPayload) {
         var activeRouteId = toInt(state.activeRouteId, 0);
         var previewLegsForTimeline = [];
-        if (seq !== state.previewReqSeq) return null;
+        if (seq !== state.previewReqSeq || (save && !routeSaveIsCurrent(save))) return null;
         if (!resPayload || resPayload.SUCCESS === false) {
           throw new Error((resPayload && resPayload.MESSAGE) ? resPayload.MESSAGE : "Preview failed.");
         }
@@ -5955,6 +6045,7 @@
           redirectToLogin();
           return null;
         }
+        if (seq !== state.previewReqSeq || (save && !routeSaveIsCurrent(save))) return null;
         showError((err && err.message) ? err.message : "Unable to preview route.");
         setStatus("Preview failed.");
         return null;
@@ -5964,7 +6055,50 @@
       });
   }
 
+  function startRouteSave(payload, verb) {
+    cancelScheduledPreview();
+    // Supersede older display requests before waiting for any geometry writes and reloads.
+    state.previewReqSeq += 1;
+    var save = {
+      payload: payload, body: JSON.stringify(payload),
+      modalSeq: state.modalInitSeq, displayHours: payload.underway_hours_per_day, editing: verb === "save"
+    };
+    state.routeSave = save;
+    if (save.editing) beginRouteInteractionLock();
+    else if (dom.generateBtn) dom.generateBtn.disabled = true;
+    var route = geometryRouteKey();
+    var geometry = [];
+    state.geometryChanges.forEach(function (change) {
+      if (change.route === route) geometry.push(change.done);
+    });
+    save.preview = Promise.all(geometry).then(function (results) {
+      if (!routeSaveIsCurrent(save) || results.indexOf(false) !== -1) return null;
+      return previewRoute(true, save);
+    });
+    save.write = save.preview.then(function (preview) {
+      if (!routeSaveIsCurrent(save)) return null;
+      if (!preview || preview.SUCCESS !== true) {
+        throw new Error("Cannot " + verb + " route without a valid preview.");
+      }
+      save.submitted = true;
+      return fetchJson(apiUrl(verb === "save" ? "routegen_update" : "routegen_generate"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: save.body
+      }).then(function (response) {
+        if (!response || response.SUCCESS === false) {
+          throw new Error((response && response.MESSAGE) || ("Unable to " + verb + " route."));
+        }
+        // The write is already complete. Later edits on the same route still need its saved identity.
+        return isActiveModalInit(save.modalSeq) && geometryRouteKey() === route ? response : null;
+      });
+    });
+    return save;
+  }
+
   function generateRoute() {
+    if (state.routeSave) return;
     var payload = collectFormPayload();
     var isMyRoute = (String(state.activeRouteType || "").trim().toLowerCase() === "my_route");
     if (!canPreview(payload)) {
@@ -5981,25 +6115,11 @@
 
     clearError();
     setStatus("Generating route...");
-    if (dom.generateBtn) dom.generateBtn.disabled = true;
 
-    previewRoute(true)
-      .then(function (previewPayload) {
-        if (!previewPayload) {
-          throw new Error("Cannot generate route without a valid preview.");
-        }
-
-        return fetchJson(apiUrl("routegen_generate"), {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify(payload)
-        });
-      })
+    var save = startRouteSave(payload, "generate");
+    save.write
       .then(function (responsePayload) {
-        if (!responsePayload || responsePayload.SUCCESS === false) {
-          throw new Error((responsePayload && responsePayload.MESSAGE) ? responsePayload.MESSAGE : "Unable to generate route.");
-        }
+        if (!responsePayload) return;
 
         var data = responsePayload.DATA || {};
         var sourceMyRouteId = toInt(
@@ -6058,15 +6178,17 @@
           redirectToLogin();
           return;
         }
+        if (!isActiveModalInit(save.modalSeq) || state.routeSave !== save) return;
         showError((err && err.message) ? err.message : "Unable to generate route.");
         setStatus("Generate failed.");
       })
       .finally(function () {
-        if (dom.generateBtn) dom.generateBtn.disabled = false;
+        finishRouteSave(save);
       });
   }
 
   function saveEditedRoute() {
+    if (state.routeSave) return;
     var routeCode = String(state.activeRouteCode || "").trim();
     if (!routeCode) {
       showError("No route selected to save.");
@@ -6086,25 +6208,11 @@
 
     clearError();
     setStatus("Saving route...");
-    beginRouteInteractionLock();
 
-    previewRoute(true)
-      .then(function (previewPayload) {
-        if (!previewPayload) {
-          throw new Error("Cannot save route without a valid preview.");
-        }
-
-        return fetchJson(apiUrl("routegen_update"), {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify(payload)
-        });
-      })
+    var save = startRouteSave(payload, "save");
+    save.write
       .then(function (responsePayload) {
-        if (!responsePayload || responsePayload.SUCCESS === false) {
-          throw new Error((responsePayload && responsePayload.MESSAGE) ? responsePayload.MESSAGE : "Unable to save route.");
-        }
+        if (!responsePayload) return;
 
         var data = responsePayload.DATA || {};
         var savedRouteCode = String(
@@ -6140,11 +6248,12 @@
           redirectToLogin();
           return;
         }
+        if (!isActiveModalInit(save.modalSeq) || state.routeSave !== save) return;
         showError((err && err.message) ? err.message : "Unable to save route.");
         setStatus("Save failed.");
       })
       .finally(function () {
-        endRouteInteractionLock();
+        finishRouteSave(save);
       });
   }
 
@@ -6445,7 +6554,7 @@
               setStatus("Saved route loaded. Add your next stop to continue.");
               return payload;
             }
-            return previewSelectedMyRoute(true).then(function (preview) {
+            return previewRoute(true).then(function (preview) {
               if (!preview) throw new Error("Unable to load this saved route.");
               return preview;
             });
@@ -6495,6 +6604,7 @@
     if (!dom.templateSelectEl) return;
     var code = String(dom.templateSelectEl.value || "").trim();
     if (!code || code === state.activeTemplateCode) return;
+    cancelRouteSave();
 
     // In fresh "new route" sessions, align template change to default direction first.
     // Users can still switch to CW explicitly afterward.
@@ -6667,7 +6777,7 @@
         silentError: true
       })
         .then(function () {
-          return previewSelectedMyRoute(true);
+          return previewRoute(true);
         })
         .catch(function (err) {
           if (err && err.code === "UNAUTHORIZED") {
@@ -6724,6 +6834,7 @@
   }
 
   function onDirectionControlChange() {
+    cancelRouteSave();
     clearError();
     if (String(state.activeRouteType || "").trim().toLowerCase() === "my_route") {
       if (state.modalMode !== "editor") {
@@ -6791,6 +6902,7 @@
       showError("Enter a route name for My Routes.");
       return;
     }
+    cancelRouteSave();
     beginMyRoutePending();
     return fetchJson(apiUrl("createUserRoute"), {
       method: "POST",
@@ -6830,6 +6942,7 @@
       showError("Select a My Route to delete.");
       return;
     }
+    cancelRouteSave();
     fetchJson(apiUrl("deleteUserRoute"), {
       method: "POST",
       credentials: "same-origin",
@@ -6860,6 +6973,7 @@
       showError("Select a My Route first.");
       return;
     }
+    cancelRouteSave();
     beginMyRoutePending();
     return fetchJson(apiUrl("setUserRouteStartWaypoint"), {
       method: "POST",
@@ -6921,6 +7035,7 @@
       showError("Choose a different end waypoint. A route leg cannot start and end at the same waypoint.");
       return;
     }
+    cancelRouteSave();
     if (needsStartPersist) {
       addLegPromise = setMyRouteStartWaypoint({
         suppressStatus: true,
@@ -6983,7 +7098,7 @@
         if (state.activeRouteId <= 0) {
           throw new Error("Unable to resolve selected My Route.");
         }
-        return previewSelectedMyRoute(true);
+        return previewRoute(true);
       })
       .then(function () {
         setStatus("My Route loaded.");
@@ -6997,6 +7112,7 @@
   function reorderMyRouteLegs(orderedLegIds) {
     var routeId = toInt(state.myRoutes.activeRouteId, 0);
     if (routeId <= 0) return Promise.resolve(null);
+    cancelRouteSave();
     return fetchJson(apiUrl("reorderUserRouteLegs"), {
       method: "POST",
       credentials: "same-origin",
@@ -7047,6 +7163,7 @@
     var routeId = toInt(state.myRoutes.activeRouteId, 0);
     var legId = toInt(routeLegId, 0);
     if (routeId <= 0 || legId <= 0) return;
+    cancelRouteSave();
     fetchJson(apiUrl("removeLegFromUserRoute"), {
       method: "POST",
       credentials: "same-origin",
@@ -7186,6 +7303,7 @@
 
     if (dom.routeNameEl) {
       dom.routeNameEl.addEventListener("input", function () {
+        if (state.routeSave && !routeSaveIsCurrent(state.routeSave)) cancelRouteSave();
         clearRouteNameValidation();
         clearError();
         syncMyRouteNameFromRouteName();
@@ -7243,6 +7361,7 @@
     if (dom.myRouteSelectEl) {
       dom.myRouteSelectEl.addEventListener("change", function () {
         var routeId = toInt(dom.myRouteSelectEl.value, 0);
+        if (routeId !== toInt(state.myRoutes.activeRouteId, 0)) cancelRouteSave();
         if (routeId > 0) {
           loadMyRoute(routeId);
         } else {

@@ -17,11 +17,9 @@
         <cfargument name="monitoringId" type="numeric" required="false" default="0">
         <cfargument name="sourcePostId" type="numeric" required="false" default="0">
         <cfargument name="payload" type="struct" required="false" default="#structNew()#">
-        <cfargument name="followGps" type="struct" required="false" default="#structNew()#">
+        <cfargument name="submission" type="struct" required="false" default="#structNew()#">
         <cfscript>
             var out = { SUCCESS = false, SKIPPED = false, EVENTS = [], SEGMENTS = [] };
-            var tagged=structKeyExists(arguments.followGps,"periodId");
-            var gpsAdmission={};
             var insertInfo={};
             var statusVal = normalizeMonitoringStatus(arguments.status);
             var planCtx = {};
@@ -72,8 +70,8 @@
                 idempotencyStatus &= ":" & arguments.sourcePostId;
             }
             checkinIdempotencyKey = buildIdempotencyKey("checkin", arguments.floatPlanId, idempotencyStatus, arguments.occurredAtUtc);
-            var stableWeb = structKeyExists(arguments.followGps,"submissionKey");
-            if (stableWeb) checkinIdempotencyKey = arguments.followGps.submissionKey;
+            var stableWeb = structKeyExists(arguments.submission,"submissionKey");
+            if (stableWeb) checkinIdempotencyKey = arguments.submission.submissionKey;
             qDuplicateCheckin = getEventByIdempotencyKey(checkinIdempotencyKey);
             if (qDuplicateCheckin.recordCount GT 0) {
                 if (stableWeb) throw(type="FPW.WebSubmissionConflict",message="Submission already recorded.");
@@ -86,15 +84,13 @@
 
             try {
                 transaction {
-                    if (tagged && structKeyExists(payloadVal,"location")) {
-                        var sharing=createObject("component",listDeleteAt(getMetadata(this).name,listLen(getMetadata(this).name,"."),".") & ".FollowGpsSharingService").init(variables.datasource);
-                        sharing.lockCaptain(arguments.userId);
-                        gpsAdmission=sharing.admit(arguments.userId,arguments.floatPlanId,planCtx.routeInstanceId,0,
-                          "MANUAL_WEB",arguments.followGps.periodId,arguments.followGps.capturedAtUtc);
-                        if (!gpsAdmission.SUCCESS) structDelete(payloadVal,"location");
-                        out["gpsDisposition"]=gpsAdmission.SUCCESS ? "ACCEPTED" : gpsAdmission.error;
+                    if (structKeyExists(arguments.submission,"mobileEventId")) {
+                        payloadVal["companion_event_id"]=numberFormat(arguments.submission.mobileEventId,"0");
+                        if (len(arguments.submission.capturedAtUtc)) payloadVal["gps_captured_at_utc"]=arguments.submission.capturedAtUtc;
                     }
-                    if (structKeyExists(arguments.followGps,"mobileEventId")) payloadVal["companion_event_id"]=numberFormat(arguments.followGps.mobileEventId,"0");
+                    if (structKeyExists(arguments.submission,"reportedAtUtc") && len(arguments.submission.reportedAtUtc)) {
+                        payloadVal["reported_at_utc"]=arguments.submission.reportedAtUtc;
+                    }
                     openSegments = getOpenSegmentsForUpdate(arguments.floatPlanId);
                     if (arrayLen(openSegments) GT 1) {
                         throw(
@@ -133,10 +129,10 @@
                     );
                     if (stableWeb && (!insertInfo.created || !checkinEventId)) throw(type="FPW.WebSubmissionConflict",message="Submission already recorded.");
                     out["canonicalCheckinId"]=checkinEventId;
-                    if (insertInfo.created && structKeyExists(gpsAdmission,"SUCCESS") && gpsAdmission.SUCCESS)
-                        sharing.recordSource(admission=gpsAdmission,eventId=checkinEventId);
-                    if (tagged || stableWeb) structDelete(payloadVal,"location");
+                    structDelete(payloadVal,"location");
                     structDelete(payloadVal,"companion_event_id");
+                    structDelete(payloadVal,"reported_at_utc");
+                    structDelete(payloadVal,"gps_captured_at_utc");
                     arrayAppend(out.EVENTS, "CHECKIN_RECEIVED");
 
                     if (statusVal EQ "SECURE_FOR_NIGHT") {

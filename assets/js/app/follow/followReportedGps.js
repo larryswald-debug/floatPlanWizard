@@ -3,7 +3,6 @@
 
   var stopWatching;
   var sources = {
-    AUTOMATIC: "Automatic tracking",
     MANUAL_COMPANION: "Manual check-in (Companion)",
     MANUAL_WEB: "Manual check-in (website)"
   };
@@ -12,10 +11,10 @@
     '<g fill="none" stroke="white" stroke-width="1.8"><circle cx="15" cy="15" r="6"/>' +
     '<path d="M15 5v6m0 8v6M5 15h6m8 0h6"/></g></svg>';
 
-  function start(map, stream, invite) {
+  function start(map, stream, invite, updateEntries) {
     if (stopWatching) stopWatching();
     var panel = document.getElementById("followReportedGps");
-    if (!panel || !map || !stream || stream.privacy_mode !== "invite" || !invite) return;
+    if (!panel || (!map && !updateEntries) || !stream || stream.privacy_mode !== "invite" || !invite) return;
     var streamId = Number(stream.id || stream.stream_id);
     if (!Number.isSafeInteger(streamId) || streamId <= 0) return;
 
@@ -42,7 +41,7 @@
     }
 
     function display(point) {
-      if (!point || point.hasLocation !== true || !Number.isFinite(point.latitude) || Math.abs(point.latitude) > 90 ||
+      if (!map || !point || point.hasLocation !== true || !Number.isFinite(point.latitude) || Math.abs(point.latitude) > 90 ||
           !Number.isFinite(point.longitude) || Math.abs(point.longitude) > 180 ||
           !Object.prototype.hasOwnProperty.call(sources, point.source)) {
         clear();
@@ -89,12 +88,15 @@
       try {
         var response = await window.fetch((window.FPW_BASE || "") + "/api/v1/followGps.cfc?method=latest&returnFormat=json", {
           method: "POST", credentials: "omit", mode: "same-origin", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
-          headers: {"Content-Type": "application/json"}, body: JSON.stringify({streamId: streamId, invite: invite}), signal: request.signal
+          headers: {"Content-Type": "application/json"}, body: JSON.stringify(updateEntries ? {streamId: streamId, invite: invite, includeEntries: true} : {streamId: streamId, invite: invite}), signal: request.signal
         });
         var point = response.ok ? await response.json() : null;
-        if (pending === request && !document.hidden) display(point);
+        if (pending === request && !document.hidden) {
+          if (updateEntries) updateEntries(point && point.entries || {});
+          display(point);
+        }
       } catch (error) {
-        if (pending === request) clear();
+        if (pending === request) { clear(); if (updateEntries) updateEntries({}); }
       } finally {
         window.clearTimeout(timeout);
         if (pending === request) pending = null;
@@ -106,6 +108,7 @@
       if (pending) pending.abort();
       pending = null;
       clear();
+      if (updateEntries) updateEntries({});
     }
 
     function resume() {

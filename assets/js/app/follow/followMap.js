@@ -6,6 +6,7 @@
     routeLayer: null,
     pinLayer: null,
     boatMarker: null,
+    pointTooltip: null,
     defaultView: [39.5, -95.5],
     defaultZoom: 4
   };
@@ -276,6 +277,11 @@
     });
   }
 
+  function clearPointFocus() {
+    if (state.pointTooltip) state.pointTooltip.remove();
+    state.pointTooltip = null;
+  }
+
   function focusPoint(lat, lng, label) {
     var p = normalizePoint({ lat: lat, lng: lng });
     var currentZoom = 0;
@@ -287,8 +293,11 @@
       currentZoom = state.map.getZoom();
     }
     state.map.setView([p.lat, p.lng], Math.max(currentZoom || 0, 11), { animate: true });
-    if (targetLabel && typeof state.map.openTooltip === "function") {
-      state.map.openTooltip(targetLabel, [p.lat, p.lng]);
+    clearPointFocus();
+    if (targetLabel && typeof window.L.tooltip === "function") {
+      var content = document.createElement("span");
+      content.textContent = targetLabel;
+      state.pointTooltip = window.L.tooltip().setLatLng([p.lat, p.lng]).setContent(content).addTo(state.map);
     }
     return true;
   }
@@ -299,6 +308,7 @@
     renderPins: renderPins,
     fitBoundsToRoute: fitBoundsToRoute,
     updateBoatMarker: updateBoatMarker,
+    clearPointFocus: clearPointFocus,
     focusPoint: focusPoint
   };
 })(window);

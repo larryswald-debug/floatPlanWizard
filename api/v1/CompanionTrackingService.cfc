@@ -264,7 +264,6 @@ component output="false" {
     result["acceptedSampleIds"] = [];
     result["duplicateSampleIds"] = [];
     result["rejectedSamples"] = [];
-    var sharing={};
     for (var i=1;i<=arrayLen(arguments.payload.samples);i++) {
       if (!arrayIsDefined(arguments.payload.samples,i) || isNull(arguments.payload.samples[i])) {
         arrayAppend(result.rejectedSamples,{"index"=i-1,"reason"="INVALID_SAMPLE"});
@@ -276,21 +275,6 @@ component output="false" {
         if (isStruct(arguments.payload.samples[i]) && validUUID(arguments.payload.samples[i],"clientSampleId")) rejection["clientSampleId"] = lCase(arguments.payload.samples[i].clientSampleId);
         arrayAppend(result.rejectedSamples,rejection);
         continue;
-      }
-      var rawSample = arguments.payload.samples[i];
-      var shared = structKeyExists(rawSample,"sharingPeriodId");
-      var admission = {};
-      if (shared) {
-        if (!isObject(sharing)) sharing=apiComponent("FollowGpsSharingService").init(variables.datasource);
-        admission = sharing.admit(arguments.row.user_id[1],arguments.row.floatplan_id[1],arguments.row.route_instance_id[1],
-          arguments.row.companion_device_id[1],"AUTOMATIC",rawSample.sharingPeriodId,normalized.capturedAtUtc);
-        if (!admission.SUCCESS) {
-          arrayAppend(result.rejectedSamples,{"index"=i-1,"clientSampleId"=normalized.clientSampleId,
-            "reason"=admission.error});
-          continue;
-        }
-        // Capture intent is immutable, even when the client retries the same sample UUID.
-        normalized.payloadHash = lCase(hash(normalized.payloadHash & "|" & admission.periodId,"SHA-256"));
       }
       var existing = sql("SELECT payload_hash FROM companion_location_samples WHERE tracking_session_id=:sid AND client_sample_id=:uuid",
         {sid=p(arguments.row.id[1],"bigint"),uuid=p(normalized.clientSampleId)});
@@ -304,13 +288,6 @@ component output="false" {
           continue;
         }
         insertSampleRow(arguments.row.id[1],normalized);
-        // Stop has already withdrawn automatic eligibility. A still-authorized pre-cutoff
-        // fix may drain privately, preserving its original hash for acknowledgement replay.
-        if (shared && arguments.row.status[1]=="ACTIVE") {
-          var inserted = sql("SELECT id FROM companion_location_samples WHERE tracking_session_id=:sid AND client_sample_id=:uuid",
-            {sid=p(arguments.row.id[1],"bigint"),uuid=p(normalized.clientSampleId)});
-          sharing.recordSource(admission=admission,sampleId=inserted.id[1]);
-        }
         arrayAppend(result.acceptedSampleIds,normalized.clientSampleId);
       }
     }
@@ -435,7 +412,6 @@ component output="false" {
         result.deletedSessions++;
       }
     }
-    apiComponent("FollowGpsSharingService").init(variables.datasource).maintain(bounded);
     return result;
   }
 

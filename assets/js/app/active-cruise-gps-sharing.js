@@ -97,7 +97,7 @@
       busy = true;
       try {
         let submission = null;
-        let submissionId;
+        const reportedAtUtc = new Date().toISOString();
         if (saved) {
           // A previous POST may have committed even when the browser lost its response.
           // Read its receipt before starting another operation, including after a reload.
@@ -117,18 +117,19 @@
               return;
             }
           } else if (sameStatus) {
-            submissionId = saved.id;
             submission = await previousPayload();
-            // An unsent pre-restoration request can carry an obsolete Follow publication intent.
-            // Only the original private check-in fields belong on a retry from this interface.
-            if (submission) delete submission.publicationIntent;
+            if (!submission) {
+              clearSaved();
+              hooks.feedback('The original check-in could not be recovered from this tab. Select the status to send a new check-in.', 'is-error');
+              return;
+            }
           }
         }
         if (!submission) {
           hooks.feedback('Requesting GPS for this check-in...', '');
           const location = await hooks.capture().catch(() => null);
           if (!panel.isConnected) return;
-          submission = {...payload, webSubmissionId:submissionId || uuid()};
+          submission = {...payload, webSubmissionId:uuid(), offlineCreatedAtUtc:reportedAtUtc};
           if (location) submission.location = location;
           else delete submission.location;
         }

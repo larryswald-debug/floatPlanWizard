@@ -10,9 +10,7 @@ component output="false" {
     var result={"hasLocation"=false};
     try {
       var service=new fpw.api.v1.FollowGpsSharingService().init("fpw");
-      if (!service.developmentMapsEnabled()) {
-        cfheader(statuscode=404);
-      } else if (cgi.request_method!="POST") {
+      if (cgi.request_method!="POST") {
         cfheader(name="Allow",value="POST");
         cfheader(statuscode=405);
       } else if (compareNoCase(trim(listFirst(cgi.content_type,";")),"application/json")) {
@@ -28,7 +26,7 @@ component output="false" {
           if (isStruct(body) && structKeyExists(body,"streamId") && isSimpleValue(body.streamId)
               && reFind("^[1-9][0-9]{0,9}$",toString(body.streamId)) && val(body.streamId)<=2147483647
               && structKeyExists(body,"invite") && isSimpleValue(body.invite) && len(body.invite) && len(body.invite)<=255) {
-            result=service.latestForInvite(val(body.streamId),toString(body.invite));
+            result=service.forInvite(val(body.streamId),toString(body.invite),structKeyExists(body,"includeEntries") && serializeJSON(body.includeEntries)=="true");
           } else {
             cfheader(statuscode=400);
           }

@@ -124,7 +124,7 @@
             "The latest check-in location is sourced from the companion GPS event. No deterministic canonical event link is exposed.",
             "info"
           );
-        } else if (dto.success) {
+        } else if (dto.success AND !dto.lastCheckinLocation.hasLocation) {
           setEmptyState(dto, "NO_GPS_CHECKIN");
         }
 
@@ -419,13 +419,27 @@
       var capturedAt = "";
       var receivedAt = "";
 
+      var mobileEvents = {};
+      for (i = 1; i LTE qCanonical.recordCount; i++) {
+        payload = parseJsonStruct(qCanonical.payload_json[i]);
+        if (structKeyExists(payload, "companion_event_id")) {
+          mobileEvents[toString(payload.companion_event_id)] = {
+            id=qCanonical.id[i],
+            reportedAt=readStructString(payload, "reported_at_utc"),
+            capturedAt=readStructString(payload, "gps_captured_at_utc")
+          };
+        }
+      }
       for (i = 1; i LTE qHistory.recordCount; i++) {
+        var eventKey = toString(qHistory.id[i]);
+        var linked = structKeyExists(mobileEvents,eventKey) ? mobileEvents[eventKey] : {id=0,reportedAt="",capturedAt=""};
         hasGps = isNumericValue(qHistory.latitude[i]) AND isNumericValue(qHistory.longitude[i]);
         checkinAt = firstDate(qHistory.received_at_utc[i], qHistory.created_utc[i], qHistory.location_captured_at_utc[i]);
+        if (len(linked.reportedAt)) checkinAt = parseStoredUtcDate(linked.reportedAt);
         statusCode = normalizeStatusCode(qHistory.canonical_status[i]);
         arrayAppend(items, {
           "id" = "companion-" & safeString(qHistory.id[i]),
-          "checkinAtUtc" = formatUtc(checkinAt),
+          "checkinAtUtc" = (len(linked.reportedAt) ? linked.reportedAt : formatUtc(checkinAt)),
           "checkinLocalLabel" = formatLocalLabel(checkinAt, arguments.timezone),
           "statusCode" = statusCode,
           "statusLabel" = labelizeStatus(statusCode),
@@ -439,12 +453,12 @@
           "altitudeMeters" = (isNumericValue(qHistory.gps_altitude_meters[i]) ? safeNumber(qHistory.gps_altitude_meters[i]) : nullValue()),
           "speedKnots" = (isNumericValue(qHistory.speed_knots[i]) ? safeNumber(qHistory.speed_knots[i]) : nullValue()),
           "headingDegrees" = (isNumericValue(qHistory.heading_degrees[i]) ? safeNumber(qHistory.heading_degrees[i]) : nullValue()),
-          "capturedAtUtc" = formatUtc(qHistory.location_captured_at_utc[i]),
+          "capturedAtUtc" = (len(linked.capturedAt) ? linked.capturedAt : formatUtc(qHistory.location_captured_at_utc[i])),
           "capturedAtLocalLabel" = formatLocalLabel(qHistory.location_captured_at_utc[i], arguments.timezone),
           "receivedAtUtc" = formatUtc(qHistory.received_at_utc[i]),
           "receivedAtLocalLabel" = formatLocalLabel(qHistory.received_at_utc[i], arguments.timezone),
           "companionEventId" = safeNumber(qHistory.id[i]),
-          "canonicalEventId" = 0,
+          "canonicalEventId" = val(linked.id),
           "mobileSubmissionId" = safeString(qHistory.mobile_submission_id[i]),
           "processedStatus" = safeString(qHistory.process_status[i]),
           "gpsQualityLabel" = buildAccuracyQualityLabel(qHistory.gps_accuracy_meters[i]),
@@ -455,6 +469,7 @@
 
       for (i = 1; i LTE qCanonical.recordCount; i++) {
         payload = parseJsonStruct(qCanonical.payload_json[i]);
+        if (structKeyExists(payload,"companion_event_id")) continue;
         location = (structKeyExists(payload, "location") AND isStruct(payload.location) ? payload.location : {});
         hasGps = (
           structKeyExists(location, "latitude")
@@ -464,11 +479,12 @@
         );
         capturedAt = parseStoredUtcDate(structKeyExists(location, "capturedAtUtc") ? location.capturedAtUtc : "");
         receivedAt = qCanonical.occurred_at_utc[i];
-        checkinAt = firstDate(receivedAt, capturedAt);
+        var originalReport = readStructString(payload,"reported_at_utc");
+        checkinAt = len(originalReport) ? parseStoredUtcDate(originalReport) : firstDate(receivedAt, capturedAt);
         statusCode = normalizeStatusCode(qCanonical.event_status[i]);
         arrayAppend(items, {
           "id" = "active-cruise-" & safeString(qCanonical.id[i]),
-          "checkinAtUtc" = formatUtc(checkinAt),
+          "checkinAtUtc" = (len(originalReport) ? originalReport : formatUtc(checkinAt)),
           "checkinLocalLabel" = formatLocalLabel(checkinAt, arguments.timezone),
           "statusCode" = statusCode,
           "statusLabel" = labelizeStatus(statusCode),

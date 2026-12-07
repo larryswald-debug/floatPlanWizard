@@ -499,8 +499,8 @@
 
   <cfinclude template="../includes/footer_scripts.cfm">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followMap.js?v=20261115-normal-routes-r1"></script>
-  <cfif fpwReportedGpsMap><script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followReportedGps.js?v=20261201-1"></script></cfif>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/follow.js?v=20261201-gps"></script>
+  <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followMap.js?v=20261206-checkins"></script>
+  <cfif fpwReportedGpsMap><script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/followReportedGps.js?v=20261206-checkins"></script></cfif>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/follow/follow.js?v=20261206-checkins"></script>
 </body>
 </html>

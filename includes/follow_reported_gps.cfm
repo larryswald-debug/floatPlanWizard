@@ -1,5 +1,4 @@
-<cfset fpwReportedGpsMap = NOT (structKeyExists(request, "fpwTripPreview") AND request.fpwTripPreview)
-  AND new fpw.api.v1.FollowGpsSharingService().developmentMapsEnabled()>
+<cfset fpwReportedGpsMap = NOT (structKeyExists(request, "fpwTripPreview") AND request.fpwTripPreview)>
 <cfif fpwReportedGpsMap>
   <cfheader name="Cache-Control" value="private, no-store">
   <cfheader name="Referrer-Policy" value="no-referrer">

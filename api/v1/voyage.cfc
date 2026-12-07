@@ -1000,7 +1000,7 @@
                 departureTimeZoneVal = (isNull(qPlan.departTimezone[1]) ? "" : trim(toString(qPlan.departTimezone[1])));
             }
             dailyStartLocalTimeVal = (isNull(qPlan.dailyStartLocalTime[1]) ? "" : trim(toString(qPlan.dailyStartLocalTime[1])));
-            trackLog = buildFollowTrackLog(streamRow, departureTimeZoneVal);
+            trackLog = buildFollowTrackLog(streamRow, departureTimeZoneVal, arguments.shareToken);
             localDayStartRule = loadOvernightTimingRule(dailyStartLocalTimeVal);
             if (!isNull(qPlan.departureTime[1]) AND isDate(qPlan.departureTime[1])) {
                 scheduledDepartureRawDt = qPlan.departureTime[1];
@@ -7668,6 +7668,7 @@
     <cffunction name="buildFollowTrackLog" access="private" returntype="struct" output="false">
         <cfargument name="streamRow" type="struct" required="true">
         <cfargument name="timeZoneId" type="string" required="false" default="">
+        <cfargument name="shareToken" type="string" required="false" default="">
         <cfscript>
             var out = {"count"=0, "gpsCount"=0, "entries"=[]};
             var ds = resolveDatasource();
@@ -7679,6 +7680,7 @@
             var occurredUtc = "";
             var sourceVal = "";
             var entry = {};
+            var positions = {};
 
             if (
                 !structKeyExists(arguments.streamRow, "floatplan_id")
@@ -7691,7 +7693,7 @@
 
             try {
                 q = queryExecute(
-                    "SELECT event_status, occurred_at_utc, source, payload_json
+                    "SELECT CAST(id AS CHAR) AS event_key, event_status, occurred_at_utc, source, payload_json
                      FROM floatplan_events
                      WHERE floatplan_id = :floatPlanId
                        AND user_id = :userId
@@ -7710,6 +7712,17 @@
                 return out;
             }
 
+            var invited = structKeyExists(arguments.streamRow,"privacy_mode") AND arguments.streamRow.privacy_mode EQ "invite"
+                AND structKeyExists(arguments.streamRow,"share_token") AND len(arguments.shareToken)
+                AND compare(arguments.streamRow.share_token,arguments.shareToken) EQ 0;
+            if (q.recordCount AND invited AND structKeyExists(arguments.streamRow,"id")) {
+                try {
+                    positions = new fpw.api.v1.FollowGpsSharingService().init(ds)
+                        .forInvite(arguments.streamRow.id,arguments.shareToken,true,false).entries;
+                } catch (any locationReadError) {
+                    writeLog(file="companion-tracking",type="error",text="FOLLOW_CHECKIN_LOCATIONS_UNAVAILABLE");
+                }
+            }
             for (i = 1; i LTE q.recordCount; i++) {
                 payload = {};
                 rawPayload = (isNull(q.payload_json[i]) ? "" : trim(toString(q.payload_json[i])));
@@ -7724,28 +7737,34 @@
                     }
                 }
 
-                // GPS-01: historical check-in payloads have no follower publication consent.
-                // The captain's operational status and time remain available to the existing log.
                 occurredUtc = (isNull(q.occurred_at_utc[i]) ? "" : formatUtcDate(q.occurred_at_utc[i]));
                 localLabel = (isNull(q.occurred_at_utc[i]) ? "" : formatVoyageUtcDisplayLabel(q.occurred_at_utc[i], arguments.timeZoneId));
                 if (!len(localLabel) AND !isNull(q.occurred_at_utc[i])) {
                     localLabel = (isDate(q.occurred_at_utc[i]) ? dateTimeFormat(q.occurred_at_utc[i], "mmm d, yyyy h:nn tt") : trim(toString(q.occurred_at_utc[i])));
                 }
+                if (structKeyExists(payload,"reported_at_utc") AND len(payload.reported_at_utc)) {
+                    occurredUtc = payload.reported_at_utc;
+                    localLabel = formatVoyageUtcDisplayLabel(occurredUtc, arguments.timeZoneId);
+                }
+                var entryKey = "checkin-" & q.event_key[i];
+                var point = structKeyExists(positions,entryKey) ? positions[entryKey] : {};
+                var loc = buildFollowTrackLogLocation({location=point});
                 sourceVal = (isNull(q.source[i]) ? "" : trim(toString(q.source[i])));
 
                 entry = {
-                    "key"="checkin-" & i & "-" & reReplace(occurredUtc, "[^0-9A-Za-z]", "", "all"),
+                    "key"=invited ? entryKey : "checkin-" & i & "-" & reReplace(occurredUtc, "[^0-9A-Za-z]", "", "all"),
                     "status"=(isNull(q.event_status[i]) ? "" : trim(toString(q.event_status[i]))),
                     "statusLabel"=formatFollowTrackLogStatusLabel(q.event_status[i], payload),
                     "occurredAtUtc"=occurredUtc,
                     "occurredAtLocalLabel"=localLabel,
-                    "hasGps"=false,
-                    "latitude"="",
-                    "longitude"="",
-                    "coordinateLabel"="",
+                    "hasGps"=loc.hasGps,
+                    "latitude"=loc.latitude,
+                    "longitude"=loc.longitude,
+                    "coordinateLabel"=loc.coordinateLabel,
                     "sourceLabel"=(sourceVal EQ "active_cruise_checkin" ? "Captain check-in" : "")
                 };
                 arrayAppend(out.entries, entry);
+                if (loc.hasGps) out.gpsCount++;
             }
 
             out.count = arrayLen(out.entries);

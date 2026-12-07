@@ -154,12 +154,11 @@
         "FPW_STRIPE_CHECKOUT_CANCEL_URL" = getCheckoutCancelUrl(),
         "FPW_STRIPE_BILLING_PORTAL_RETURN_URL" = getBillingPortalReturnUrl()
       };
-      for (flagKey in ["FPW_TRACKING_AUDIT_ENABLED", "FPW_FOLLOW_GPS_PUBLICATION_ENABLED"]) {
-        if (structKeyExists(config, flagKey)) {
-          settings[flagKey] = !isNull(config[flagKey]) AND isSimpleValue(config[flagKey])
+      flagKey = "FPW_TRACKING_AUDIT_ENABLED";
+      if (structKeyExists(config, flagKey)) {
+        settings[flagKey] = !isNull(config[flagKey]) AND isSimpleValue(config[flagKey])
             AND (compare(serializeJSON(config[flagKey]), "true") EQ 0
               OR compareNoCase(trim(toString(config[flagKey])), "true") EQ 0);
-        }
       }
       return settings;
     </cfscript>

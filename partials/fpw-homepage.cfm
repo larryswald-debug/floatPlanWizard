@@ -16,7 +16,7 @@ function fpwHomePicture(required string folder, required string name, string alt
 
 homeBenefits = [
   {icon="benefit-location", title="See the planned route", body="Stops, destinations and expected timing."},
-  {icon="benefit-gps", title="Follow shared GPS positions", body="Optional automatic tracking from the companion app."},
+  {icon="benefit-gps", title="Follow shared GPS positions", body="See the locations reported with captain check-ins."},
   {icon="benefit-check-in", title="Review check-in status", body="See the latest check-in and when another is expected."}
 ];
 homeSteps = [

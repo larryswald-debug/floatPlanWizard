@@ -11,7 +11,7 @@ component output="false" {
   // Ordered scalar fields fingerprint the entire business payload. CSRF is transport authentication.
   public string function digest(required struct b) {
     var data=[];
-    for (var name in ["floatPlanId","status","checkinContext","note","publicationIntent"]) {
+    for (var name in ["floatPlanId","status","checkinContext","note","offlineCreatedAtUtc"]) {
       arrayAppend(data,structKeyExists(b,name) ? toString(b[name]) : "");
     }
     arrayAppend(data,structKeyExists(b,"location"));

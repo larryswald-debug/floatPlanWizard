@@ -20,12 +20,9 @@ test("Active Cruise preserves the instant in timezone-aware GPS timestamps", () 
   const parser = cfFunction(source, "parseActiveCruiseUtcDate");
   const validator = cfFunction(source, "validateActiveCruiseCheckinLocation");
 
-  assert.match(parser, /parsedValue\s*=\s*parseDateTime\(raw\)/);
+  assert.match(parser, /createObject\("java","java\.time\.Instant"\)\.parse\(raw\)\.toString\(\)/);
   assert.doesNotMatch(parser, /reReplace[^\n]+(?:Z\$|\[\+\-\])/i);
-  assert.match(
-    validator,
-    /dateTimeFormat\(capturedAt\.value,\s*"yyyy-mm-dd'T'HH:nn:ss'Z'",\s*"UTC"\)/
-  );
+  assert.match(validator, /"capturedAtUtc"\s*=\s*capturedAt\.value/);
 });
 
 test("Monitoring serializes UTC explicitly and never strips an ISO timezone", () => {

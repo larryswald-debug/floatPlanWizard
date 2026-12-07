@@ -84,7 +84,7 @@
             <cfif actionName EQ "checkin" AND structKeyExists(body,"status") AND isSimpleValue(body.status)>
                 <cfset body.status = trim(toString(body.status))>
             </cfif>
-            <cfif actionName EQ "checkin" AND (structKeyExists(body,"webSubmissionId") OR structKeyExists(body,"publicationIntent") OR structKeyExists(body,"sharingPeriodId") OR
+            <cfif actionName EQ "checkin" AND (structKeyExists(body,"webSubmissionId") OR
                 (structKeyExists(body,"status") AND isSimpleValue(body.status) AND listFindNoCase("On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night",body.status)))>
                 <cfset var webGuard = createObject("component",resolveApiV1ComponentPath("AuthRequestGuardService")).validateMutation(body)>
                 <cfif NOT webGuard.allowed>
@@ -514,8 +514,8 @@
                         <cfoutput>#serializeJSON(arrivedCheckinResult)#</cfoutput>
                     <cfelseif len(checkinStatus) OR structKeyExists(body, "note")>
                         <cfset var checkinLocation = (structKeyExists(body, "location") ? body.location : "")>
-                        <cfset var followGps = {}>
-                        <cfset var cruiseCheckinResult = submitActiveCruiseCheckIn(userId, checkinId, checkinStatus, checkinNote, checkinContext, checkinLocation, followGps)>
+                        <cfset var submissionContext = {}>
+                        <cfset var cruiseCheckinResult = submitActiveCruiseCheckIn(userId, checkinId, checkinStatus, checkinNote, checkinContext, checkinLocation, submissionContext)>
                         <cfset manualResult=cruiseCheckinResult>
                         <cfscript>
                             try {
@@ -3943,13 +3943,7 @@
                 return companionTripAccessGate.response;
             }
 
-            var followGps = {};
-            if (structKeyExists(arguments.payload,"followGpsMobileEventId")) followGps.mobileEventId=arguments.payload.followGpsMobileEventId;
-            if (structKeyExists(arguments.payload,"mobileSubmissionKey")) {
-                followGps.submissionKey=arguments.payload.mobileSubmissionKey;
-                followGps.publication=false;
-            }
-            cruiseCheckinResult = submitActiveCruiseCheckIn(arguments.userId, checkinId, checkinStatus, checkinNote, checkinContext, "", followGps);
+            cruiseCheckinResult = submitActiveCruiseCheckIn(arguments.userId, checkinId, checkinStatus, checkinNote, checkinContext, "", structKeyExists(arguments.payload,"submission") ? arguments.payload.submission : {});
             if (structKeyExists(cruiseCheckinResult, "success") AND !structKeyExists(cruiseCheckinResult, "SUCCESS")) {
                 cruiseCheckinResult.SUCCESS = cruiseCheckinResult.success;
             }
@@ -7135,7 +7129,6 @@
         <cfscript>
             var b=arguments.body;
             var web=createObject("component",resolveApiV1ComponentPath("WebCheckinSubmissionService"));
-            var sharing=createObject("component",resolveApiV1ComponentPath("FollowGpsSharingService")).init("fpw");
             if (!structKeyExists(b,"webSubmissionId") || !web.validId(b.webSubmissionId)) return web.denied("WEB_SUBMISSION_ID_REQUIRED",400);
             if (structKeyExists(b,"reconcileOnly")) {
                 if (serializeJSON(b.reconcileOnly)!="true" || !structKeyExists(b,"floatPlanId") || !isSimpleValue(b.floatPlanId) ||
@@ -7144,25 +7137,29 @@
                 return web.reconcile(arguments.userId,val(b.floatPlanId),"fpw:web-checkin:" & lCase(b.webSubmissionId));
             }
             for (var key in b) {
-                if (!listFindNoCase("webSubmissionId,floatPlanId,status,note,checkinContext,location,publicationIntent,csrfToken",key) ||
+                if (!listFindNoCase("webSubmissionId,floatPlanId,status,note,checkinContext,location,offlineCreatedAtUtc,csrfToken",key) ||
                     (key!="location" && !isSimpleValue(b[key]))) return web.denied("INVALID_WEB_CHECKIN",400);
             }
             if (!structKeyExists(b,"floatPlanId") || !reFind("^[1-9][0-9]{0,9}$",toString(b.floatPlanId)) || val(b.floatPlanId)>2147483647 ||
                 !structKeyExists(b,"status") || !listFindNoCase("On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night",b.status)) return web.denied("INVALID_WEB_CHECKIN",400);
             var trip=val(b.floatPlanId);
             var submission="fpw:web-checkin:" & lCase(b.webSubmissionId);
+            var submitted={submissionKey=submission};
+            if (structKeyExists(b,"offlineCreatedAtUtc")) {
+                var reported=parseActiveCruiseUtcDate(b.offlineCreatedAtUtc);
+                if (!reported.SUCCESS) return web.denied("INVALID_WEB_CHECKIN",400);
+                submitted.reportedAtUtc=reported.value;
+            }
             var fingerprint="";
             try {fingerprint=web.digest(b);} catch(any malformed) {return web.denied("INVALID_WEB_CHECKIN",400);}
             var note=structKeyExists(b,"note") ? toString(b.note) : "";
             var ctx=structKeyExists(b,"checkinContext") ? toString(b.checkinContext) : "";
             var location=structKeyExists(b,"location") ? b.location : "";
-            var wantsPublication=structKeyExists(b,"publicationIntent");
             var response={};
-            var accepted={};
             var needsMail=false;
             try {
                 transaction isolation="read_committed" {
-                    sharing.lockCaptain(arguments.userId);
+                    queryExecute("SELECT userId FROM users WHERE userId=:uid FOR UPDATE",{uid=arguments.userId},{datasource="fpw"});
                     var stored=web.readReceipt(submission,arguments.userId,trip,fingerprint);
                     if (stored.found) {
                         if (structKeyExists(stored,"error")) return stored.error;
@@ -7176,18 +7173,7 @@
                             access.response["recorded"]=false;
                             return access.response;
                         }
-                        if (wantsPublication) {
-                            var fix=validateActiveCruiseCheckinLocation(location);
-                            if (!fix.SUCCESS || !fix.hasLocation) return web.denied("GPS_FIX_REQUIRED",422);
-                            accepted=sharing.finalizeWebIntent(arguments.userId,trip,lCase(b.webSubmissionId),b.status,b.publicationIntent,
-                                readActiveCruiseLocationString(location,"capturedAtUtc"));
-                            if (!accepted.SUCCESS) {
-                                transaction action="rollback";
-                                return web.denied(accepted.error,accepted.httpStatus);
-                            }
-                        }
-                        response=submitActiveCruiseCheckIn(arguments.userId,trip,b.status,note,ctx,location,
-                            {submissionKey=submission,publication=wantsPublication});
+                        response=submitActiveCruiseCheckIn(arguments.userId,trip,b.status,note,ctx,location,submitted);
                         if (!response.SUCCESS) {
                             transaction action="rollback";
                             response["recorded"]=false;
@@ -7197,10 +7183,6 @@
                             throw(type="FPW.CanonicalWebCheckinRequired",message="Missing canonical check-in.");
                         var eventId=response.canonicalCheckinId;
                         structDelete(response,"canonicalCheckinId");
-                        if (wantsPublication) {
-                            sharing.recordSource(accepted,0,0,eventId);
-                            response["gpsDisposition"]="ACCEPTED";
-                        }
                         needsMail=b.status=="Assistance Needed";
                         web.saveReceipt(eventId,{"digest"=fingerprint,"notification"=needsMail ? "PENDING" : "NONE","result"=response});
                     }
@@ -7234,7 +7216,7 @@
         <cfargument name="note" type="string" required="false" default="">
         <cfargument name="checkinContext" type="string" required="false" default="">
         <cfargument name="location" type="any" required="false" default="">
-        <cfargument name="followGps" type="struct" required="false" default="#structNew()#">
+        <cfargument name="submission" type="struct" required="false" default="#structNew()#">
         <cfscript>
             var result = { "success" = false };
             var allowedStatuses = "On Track,Delayed,Changed Plan,Assistance Needed,Secure for the Night";
@@ -7279,12 +7261,9 @@
             var shouldStartOperationallyForCheckin = false;
             var operationalStartResult = {};
             var activeCruiseLocation = {};
-            var activeCruiseCapturedAtRaw = "";
-            var activeCruiseCapturedAt = {};
-            var activeCruiseCapturedAtDriftMinutes = 0;
             var lockedAccessGate = {};
             var checkinUpdateResult = {};
-            var stableWeb = structKeyExists(arguments.followGps,"submissionKey");
+            var stableWeb = structKeyExists(arguments.submission,"submissionKey");
 
             if (arguments.floatPlanId LTE 0) {
                 result.SUCCESS = false;
@@ -7313,14 +7292,12 @@
             try {
                 activeCruiseLocation = validateActiveCruiseCheckinLocation(arguments.location);
             } catch (any malformedAttachment) {
-                if (!structKeyExists(arguments.followGps,"periodId")) rethrow;
                 activeCruiseLocation = {SUCCESS=false};
             }
             if (
                 !structKeyExists(activeCruiseLocation, "SUCCESS")
                 OR activeCruiseLocation.SUCCESS NEQ true
             ) {
-                if (!structKeyExists(arguments.followGps,"periodId")) return activeCruiseLocation;
                 activeCruiseLocation = {hasLocation=false};
                 result["gpsDisposition"]="INVALID_LOCATION";
             }
@@ -7507,9 +7484,6 @@
             }
 
             transaction {
-                if (structKeyExists(arguments.followGps,"periodId")) {
-                    createObject("component",resolveApiV1ComponentPath("FollowGpsSharingService")).init(ds).lockCaptain(arguments.userId);
-                }
                 lockedAccessGate = getMemberAccessGateService().requireTripOperationalAccessForUpdate(
                     arguments.userId,
                     arguments.floatPlanId
@@ -7701,21 +7675,7 @@
                         AND isStruct(activeCruiseLocation.location)
                     ) {
                         canonicalPayload.location = duplicate(activeCruiseLocation.location);
-                        activeCruiseCapturedAtRaw = readActiveCruiseLocationString(canonicalPayload.location, "capturedAtUtc");
-                        if (stableWeb && arguments.followGps.publication) canonicalPayload.location.capturedAtUtc=readActiveCruiseLocationString(arguments.location,"capturedAtUtc");
-                        else if (len(activeCruiseCapturedAtRaw) && !structKeyExists(arguments.followGps,"periodId")) {
-                            activeCruiseCapturedAt = parseActiveCruiseUtcDate(activeCruiseCapturedAtRaw);
-                            if (
-                                structKeyExists(activeCruiseCapturedAt, "SUCCESS")
-                                AND activeCruiseCapturedAt.SUCCESS
-                                AND isDate(activeCruiseCapturedAt.value)
-                            ) {
-                                activeCruiseCapturedAtDriftMinutes = dateDiff("n", activeCruiseCapturedAt.value, updatedCheckInDt);
-                                if (activeCruiseCapturedAtDriftMinutes GT 1440 OR activeCruiseCapturedAtDriftMinutes LT -5) {
-                                    canonicalPayload.location.capturedAtUtc = dateTimeFormat(updatedCheckInDt, "yyyy-mm-dd'T'HH:nn:ss'Z'", "UTC");
-                                }
-                            }
-                        }
+                        result["gpsDisposition"]="ACCEPTED";
                     }
                     canonicalActivityService = createObject("component", resolveApiV1ComponentPath("TripActivityWriterService")).init(ds);
                     canonicalActivityResult = canonicalActivityService.recordActiveCruiseCheckin(
@@ -7730,7 +7690,7 @@
                             : 0
                         ),
                         sourcePostId = voyagePostId,
-                        followGps = arguments.followGps,
+                        submission = arguments.submission,
                         payload = canonicalPayload
                     );
                     if (stableWeb && (!canonicalActivityResult.SUCCESS || canonicalActivityResult.SKIPPED)) throw(type="FPW.CanonicalWebCheckinRequired",message="Canonical check-in was not created.");
@@ -7843,7 +7803,7 @@
                 "source" = "ACTIVE_CRUISE_WEB",
                 "latitude" = val(rawLocation.latitude),
                 "longitude" = val(rawLocation.longitude),
-                "capturedAtUtc" = dateTimeFormat(capturedAt.value, "yyyy-mm-dd'T'HH:nn:ss'Z'", "UTC")
+                "capturedAtUtc" = capturedAt.value
             };
 
             if (hasActiveCruiseOptionalValue(rawLocation, "accuracyMeters")) {
@@ -7927,23 +7887,11 @@
         <cfargument name="rawValue" type="string" required="true">
         <cfscript>
             var raw = trim(arguments.rawValue);
-            var parsedValue = "";
-
-            if (!len(raw)) {
-                return { "SUCCESS" = false, "success" = false, "value" = "" };
-            }
-
             try {
-                parsedValue = parseDateTime(raw);
-            } catch (any activeCruiseUtcParseErr) {
-                return { "SUCCESS" = false, "success" = false, "value" = "" };
+                return {"SUCCESS"=true,"value"=createObject("java","java.time.Instant").parse(raw).toString()};
+            } catch (any invalidTimestamp) {
+                return {"SUCCESS"=false,"value"=""};
             }
-
-            if (!isDate(parsedValue)) {
-                return { "SUCCESS" = false, "success" = false, "value" = "" };
-            }
-
-            return { "SUCCESS" = true, "success" = true, "value" = parsedValue };
         </cfscript>
     </cffunction>
 

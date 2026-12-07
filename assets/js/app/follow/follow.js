@@ -1380,6 +1380,27 @@
     });
   }
 
+  function updateCheckinPositions(positions) {
+    var log = state.bootstrap && state.bootstrap.trackLog;
+    if (!log || !Array.isArray(log.entries)) return;
+    var changed = false;
+    log.entries.forEach(function (entry) {
+      var point = positions[entry.key];
+      var valid = !!point && Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90 &&
+        Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180;
+      if (entry.hasGps === valid && (!valid || (entry.latitude === point.latitude && entry.longitude === point.longitude))) return;
+      entry.hasGps = valid;
+      entry.latitude = valid ? point.latitude : "";
+      entry.longitude = valid ? point.longitude : "";
+      entry.coordinateLabel = "";
+      changed = true;
+    });
+    if (changed) {
+      if (window.FPWFollowMap && window.FPWFollowMap.clearPointFocus) window.FPWFollowMap.clearPointFocus();
+      renderTrackLog(state.bootstrap);
+    }
+  }
+
   function renderPositionSafety(payload) {
     if (window.FPWFollowReportedGps && !state.isPreview && state.token && state.stream && state.stream.privacy_mode === "invite") {
       setHookText("map-position-note", "The route-progress marker shows an estimate based on the planned route.");
@@ -1672,7 +1693,10 @@
 
     state.mapPayload = mapData;
 
-    if (!api || typeof api.initFollowMap !== "function") return;
+    if (!api || typeof api.initFollowMap !== "function") {
+      if (window.FPWFollowReportedGps && !state.isPreview) window.FPWFollowReportedGps.start(null, state.stream, state.token, updateCheckinPositions);
+      return;
+    }
 
     // Tile services need the site origin, never the invitation URL.
     var map = api.initFollowMap("followMap", state.isPreview || window.FPWFollowReportedGps ? {
@@ -1691,7 +1715,7 @@
       );
     }
     if (window.FPWFollowReportedGps && !state.isPreview) {
-      window.FPWFollowReportedGps.start(map, state.stream, state.token);
+      window.FPWFollowReportedGps.start(map, state.stream, state.token, updateCheckinPositions);
     }
   }
 
