@@ -284,6 +284,190 @@ component extends="testbox.system.BaseSpec" output=false {
         expect(find('request.fpwTripPreview',clarity)).toBeGT(0);
       });
     });
+    describe("Route-backed return suggestion",function() {
+      it("returns each zero-delay leg, preserves seconds and crosses both Eastern clock changes by elapsed time",function() {
+        withFixture(function(f) {
+          for(var scenario in [
+            ["2026-12-07T08:00",10,"2026-12-07 10:00:00","2026-12-07T15:00:00Z"],
+            ["2026-12-07T08:00",10.1,"2026-12-07 10:00:36","2026-12-07T15:00:36Z"],
+            ["2027-03-14T00:30",10,"2027-03-14 03:30:00","2027-03-14T07:30:00Z"],
+            ["2027-11-07T00:30",10,"2027-11-07 01:30:00","2027-11-07T06:30:00Z"]
+          ]) {
+            prepareSuggestionRoute(f,10,scenario[2]);
+            expectReturn(routeSuggestion(f,scenario[1]),2,scenario[3],scenario[4]);
+          }
+          prepareSuggestionRoute(f,10.01,10.01);
+          expectReturn(routeSuggestion(f,"2026-12-07T08:00"),2,"2026-12-07 10:00:07","2026-12-07T15:00:07Z");
+        },false);
+      });
+      it("reopens saved delays and previews their removal without writing the declared return or operational records",function() {
+        withFixture(function(f) {
+          prepareSuggestionRoute(f,10,10);
+          var delay=[{"legOrder"=1,"startName"="Preview Harbor","endName"="Preview Lock","minutes"=300}];
+          q("UPDATE floatplans SET planned_leg_delays_json=:d, returnTime='2026-12-15 17:00:00',returnTimeUTC='2026-12-15 22:00:00',
+            returnTimezone='US/Eastern',returnTZ='US/Eastern' WHERE floatPlanId=:p",{d=txt(serializeJSON(delay)),p=num(f.floatPlanId)});
+          var before=fixtureSnapshot(f);
+          var saved=routeSuggestion(f,"2026-12-07T08:00");
+          expectReturn(saved,2,"2026-12-07 15:00:00","2026-12-07T20:00:00Z");
+          expect(saved.SCHEDULED_LEGS[1].arrivalUtc).toBe("2026-12-07T14:00:00Z");
+          expect(saved.SCHEDULED_LEGS[2].departureUtc).toBe("2026-12-07T19:00:00Z");
+          expectReturn(routeSuggestion(f,"2026-12-07T08:00",{PLANNED_LEG_DELAYS=delay}),2,"2026-12-07 15:00:00","2026-12-07T20:00:00Z");
+          expectReturn(routeSuggestion(f,"2026-12-07T08:00",{PLANNED_LEG_DELAYS=[]}),2,"2026-12-07 10:00:00","2026-12-07T15:00:00Z");
+          expect(serializeJSON(fixtureSnapshot(f))).toBe(serializeJSON(before));
+        });
+      });
+      it("honors the daily budget, weather adjustment, and modeled lock cycle and wait",function() {
+        withFixture(function(f) {
+          prepareSuggestionRoute(f,40,40);
+          var multiDay=routeSuggestion(f,"2026-12-07T08:00");
+          expectReturn(multiDay,2,"2026-12-08 09:30:00","2026-12-08T14:30:00Z");
+          expect(multiDay.TOTAL_DAYS).toBe(2);
+          expect(multiDay.FINAL_DAY_EST_HOURS).toBe(1.5);
+          prepareSuggestionRoute(f,8.8,8.8,20);
+          expectReturn(routeSuggestion(f,"2026-12-07T08:00"),2,"2026-12-07 10:00:00","2026-12-07T15:00:00Z");
+          prepareSuggestionRoute(f,10,10);
+          var lockCode="preview-"&f.fixture;
+          q("INSERT INTO canonical_locks(lock_code,name) VALUES(:c,'Preview Lock')",{c=txt(lockCode)});
+          q("INSERT INTO lock_delay_model(lock_code,base_cycle_min,typical_wait_min,best_wait_min,worst_wait_min) VALUES(:c,20,10,0,20)",{c=txt(lockCode)});
+          q("INSERT INTO route_leg_locks(route_code,leg,lock_code) VALUES(:r,1,:c)",{r=txt(f.routeCode),c=txt(lockCode)});
+          expectReturn(routeSuggestion(f,"2026-12-07T08:00"),2,"2026-12-07 10:30:00","2026-12-07T15:30:00Z");
+        },false);
+      });
+      it("uses the plan's single-leg instance with a newer route owned by the same captain and preserves unlinked manual plans",function() {
+        withFixture(function(f) {
+          prepareSuggestionRoute(f,20,0);
+          q("DELETE FROM route_instance_leg_progress WHERE route_instance_id=:r AND leg_order=2",{r=num(f.routeInstanceId)});
+          q("DELETE FROM route_instance_legs WHERE route_instance_id=:r AND leg_order=2",{r=num(f.routeInstanceId)});
+          var otherRouteCode=f.routeCode&"-copy";
+          q("INSERT INTO loop_routes(code,name,short_code,description,is_active,total_nm,total_locks)
+             VALUES(:c,'Other Route',:c,'Return preview test',1,0,0)",{c=txt(otherRouteCode)});
+          q("INSERT INTO route_instances(user_id,template_route_code,generated_route_id,generated_route_code,direction,trip_type,start_location,end_location,routegen_inputs_json,status)
+             SELECT ri.user_id,ri.template_route_code,lr.id,lr.code,ri.direction,ri.trip_type,ri.start_location,ri.end_location,ri.routegen_inputs_json,ri.status
+             FROM route_instances ri INNER JOIN loop_routes lr ON lr.code=:c WHERE ri.id=:r",{r=num(f.routeInstanceId),c=txt(otherRouteCode)});
+          var single=routeSuggestion(f,"2026-12-07T08:00");
+          expectReturn(single,1,"2026-12-07 10:00:00","2026-12-07T15:00:00Z");
+          expect(single.ROUTE_INSTANCE_ID).toBe(f.routeInstanceId);
+          q("UPDATE floatplans SET route_instance_id=NULL WHERE floatPlanId=:p",{p=num(f.floatPlanId)});
+          var before=fixtureSnapshot(f);
+          var manual=routeSuggestion(f,"2026-12-07T08:00");
+          expect(manual.SUCCESS).toBeFalse();
+          expect(manual.ERROR).toBe("ROUTE_LINK_NOT_FOUND");
+          expect(serializeJSON(fixtureSnapshot(f))).toBe(serializeJSON(before));
+        },false);
+      });
+    });
+
+    describe("Private wizard leg notes", function() {
+      it("keeps multiline notes independent per plan and physical leg, including the final leg", function() {
+        withFixture(function(f) {
+          var api = new fpw.api.v1.floatplan();
+          makePublic(api, "getBootstrapData", "openNotesPlan");
+          makePublic(api, "saveFloatPlan", "saveNotesPlan");
+          var draft = api.openNotesPlan(f.ownerId, f.floatPlanId);
+          var legs = draft.ROUTE_DEFAULTS.LEGS;
+          expect(arrayLen(draft.LEG_NOTES)).toBe(0);
+          expect(arrayLen(legs)).toBe(2);
+          var beforeRoute = q("SELECT * FROM route_instance_legs WHERE route_instance_id=:r ORDER BY id", {r=num(f.routeInstanceId)});
+          var firstText = "Reservation <Pier A>" & chr(10) & "Bring boat's papers ⚓";
+          var finalText = repeatString("🛟", 1000);
+          draft.FLOATPLAN.LEG_NOTES = [
+            {routeInstanceLegId=legs[1].routeInstanceLegId, noteText=firstText},
+            {routeInstanceLegId=legs[2].routeInstanceLegId, noteText=finalText}
+          ];
+          var saved = api.saveNotesPlan(f.ownerId, {FLOATPLAN=draft.FLOATPLAN});
+          expect(saved.SUCCESS).toBeTrue(saved.MESSAGE ?: "");
+          expect(saved.LEG_NOTES[1].noteText).toBe(firstText);
+          expect(saved.LEG_NOTES[2].noteText).toBe(finalText);
+          expect(structKeyExists(saved.FLOATPLAN, "LEG_NOTES")).toBeFalse();
+          var reopened = api.openNotesPlan(f.ownerId, f.floatPlanId);
+          expect(reopened.LEG_NOTES[1].noteText).toBe(firstText);
+          expect(reopened.LEG_NOTES[2].noteText).toBe(finalText);
+          expect(api.saveNotesPlan(f.ownerId, {FLOATPLAN=reopened.FLOATPLAN}).LEG_NOTES[1].noteText).toBe(firstText);
+          reopened.FLOATPLAN.LEG_NOTES = [{routeInstanceLegId=legs[1].routeInstanceLegId, noteText=""}];
+          var cleared = api.saveNotesPlan(f.ownerId, {FLOATPLAN=reopened.FLOATPLAN});
+          expect(cleared.SUCCESS).toBeTrue(cleared.MESSAGE ?: "");
+          expect(arrayLen(cleared.LEG_NOTES)).toBe(1);
+          expect(cleared.LEG_NOTES[1].routeInstanceLegId).toBe(legs[2].routeInstanceLegId);
+          expect(cleared.LEG_NOTES[1].noteText).toBe(finalText);
+          // The existing save workflow permits one current draft for a route at a time.
+          q("UPDATE floatplans SET status='CLOSED' WHERE floatPlanId=:p", {p=num(f.floatPlanId)});
+          q("INSERT INTO floatplans (userId, floatPlanName, vesselId, status, dateCreated, lastUpdate, route_instance_id)
+             SELECT userId, 'Second notes draft', vesselId, 'DRAFT', UTC_TIMESTAMP(), UTC_TIMESTAMP(), route_instance_id
+             FROM floatplans WHERE floatPlanId=:p", {p=num(f.floatPlanId)});
+          var siblingId = q("SELECT floatPlanId FROM floatplans WHERE route_instance_id=:r AND floatPlanId<>:p",
+                            {r=num(f.routeInstanceId),p=num(f.floatPlanId)}).floatPlanId[1];
+          var sibling = api.openNotesPlan(f.ownerId, siblingId);
+          expect(arrayLen(sibling.LEG_NOTES)).toBe(0);
+          sibling.FLOATPLAN.LEG_NOTES = [{routeInstanceLegId=legs[2].routeInstanceLegId, noteText="Second draft only"}];
+          var siblingSave = api.saveNotesPlan(f.ownerId, {FLOATPLAN=sibling.FLOATPLAN});
+          expect(siblingSave.SUCCESS).toBeTrue(siblingSave.MESSAGE ?: "");
+          expect(api.openNotesPlan(f.ownerId, siblingId).LEG_NOTES[1].noteText).toBe("Second draft only");
+          expect(api.openNotesPlan(f.ownerId, f.floatPlanId).LEG_NOTES[1].noteText).toBe(finalText);
+          expect(serializeJSON(q("SELECT * FROM route_instance_legs WHERE route_instance_id=:r ORDER BY id",
+                                {r=num(f.routeInstanceId)}))).toBe(serializeJSON(beforeRoute));
+        }, false);
+      });
+
+      it("rejects unauthorized and invalid note patches without applying any edits in the batch", function() {
+        withFixture(function(f) {
+          var api = new fpw.api.v1.floatplan();
+          makePublic(api, "getBootstrapData", "openNotesPlan");
+          makePublic(api, "saveFloatPlan", "saveNotesPlan");
+          var draft = api.openNotesPlan(f.ownerId, f.floatPlanId);
+          var ownLeg = draft.ROUTE_DEFAULTS.LEGS[1].routeInstanceLegId;
+          var seed = {routeInstanceLegId=ownLeg, noteText="Keep this note"};
+          draft.FLOATPLAN.LEG_NOTES = [seed];
+          expect(api.saveNotesPlan(f.ownerId, {FLOATPLAN=draft.FLOATPLAN}).SUCCESS).toBeTrue();
+          var privateRead = api.openNotesPlan(f.otherId, f.floatPlanId);
+          expect(privateRead.SUCCESS).toBeFalse();
+          expect(structKeyExists(privateRead, "LEG_NOTES")).toBeFalse();
+          var edit = {routeInstanceLegId=ownLeg, noteText="Must not be written"};
+          draft.FLOATPLAN.LEG_NOTES = [edit];
+          expect(api.saveNotesPlan(f.otherId, {FLOATPLAN=draft.FLOATPLAN}).SUCCESS).toBeFalse();
+          var other = createFixture(false);
+          var differentLeg = q("SELECT id FROM route_instance_legs WHERE route_instance_id=:r AND leg_order=1",
+                               {r=num(other.routeInstanceId)}).id[1];
+          var finalLeg = draft.ROUTE_DEFAULTS.LEGS[2].routeInstanceLegId;
+          for (var invalid in [
+            {routeInstanceLegId=differentLeg, noteText="Wrong route"},
+            {routeInstanceLegId=finalLeg, noteText=repeatString("🛟", 1001)},
+            {routeInstanceLegId=ownLeg, noteText="Duplicate leg"}
+          ]) {
+            draft.FLOATPLAN.LEG_NOTES = [edit, invalid];
+            var rejected = api.saveNotesPlan(f.ownerId, {FLOATPLAN=draft.FLOATPLAN});
+            expect(rejected.SUCCESS).toBeFalse();
+            expect(rejected.ERROR).toBe("INVALID_LEG_NOTE");
+            var unchanged = api.openNotesPlan(f.ownerId, f.floatPlanId);
+            expect(arrayLen(unchanged.LEG_NOTES)).toBe(1);
+            expect(unchanged.LEG_NOTES[1].noteText).toBe(seed.noteText);
+          }
+        }, false);
+      });
+    });
+  }
+
+  private struct function routeSuggestion(required struct f,required string departure,struct extra={}) {
+    var api=new fpw.api.v1.floatplan();
+    makePublic(api,"suggestRouteReturnTime","previewReturnForTest");
+    var body={DEPARTURE_TIME=arguments.departure,DEPARTURE_TIMEZONE="US/Eastern"};
+    structAppend(body,arguments.extra);
+    return api.previewReturnForTest(f.ownerId,f.floatPlanId,body);
+  }
+
+  private void function prepareSuggestionRoute(required struct f,required numeric firstNm,required numeric secondNm,numeric weather=0) {
+    var inputs={pace="AGGRESSIVE",cruising_speed=10,effective_cruising_speed=10,underway_hours_per_day=6.5,weather_factor_pct=arguments.weather};
+    q("UPDATE route_instances SET template_route_code=:c, routegen_inputs_json=:i WHERE id=:r",
+      {c=txt(f.routeCode),i=txt(serializeJSON(inputs)),r=num(f.routeInstanceId)});
+    q("UPDATE route_instance_legs SET base_dist_nm=CASE WHEN leg_order=1 THEN :a ELSE :b END,lock_count=0 WHERE route_instance_id=:r",
+      {a=txt(arguments.firstNm),b=txt(arguments.secondNm),r=num(f.routeInstanceId)});
+  }
+
+  private void function expectReturn(required struct suggestion,required numeric count,required string localTime,required string utc) {
+    expect(suggestion.SUCCESS).toBeTrue(suggestion.MESSAGE);
+    expect(arrayLen(suggestion.SCHEDULED_LEGS)).toBe(arguments.count);
+    expect(suggestion.SUGGESTED_RETURN_TIME).toBe(arguments.localTime);
+    expect(suggestion.SUGGESTED_RETURN_TIME_UTC).toBe(arguments.utc);
+    expect(suggestion.SCHEDULED_LEGS[arguments.count].arrivalUtc).toBe(arguments.utc);
   }
 
   private void function withFixture(required any assertion,boolean withDueTrip=true) {

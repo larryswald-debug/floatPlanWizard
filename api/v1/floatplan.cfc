@@ -1060,6 +1060,7 @@
                 PLAN_PASSENGERS = [],
                 PLAN_CONTACTS   = [],
                 PLAN_WAYPOINTS  = [],
+                LEG_NOTES       = [],
                 ROUTE_DEFAULTS  = {},
                 MEMBER_ACCESS   = getMemberAccessGateService().getCurrentAccess(arguments.userId),
                 MEMBER_PROFILE  = createObject("component", resolveApiV1ComponentPath("profile")).readMemberName(arguments.userId),
@@ -1081,6 +1082,7 @@
                 }
 
                 response.FLOATPLAN = planData;
+                response.LEG_NOTES = loadWizardLegNotes(arguments.userId, arguments.floatPlanId);
                 var selections = loadPlanSelections(arguments.userId, arguments.floatPlanId);
                 response.PLAN_PASSENGERS = selections.PASSENGERS;
                 response.PLAN_CONTACTS   = selections.CONTACTS;
@@ -1151,13 +1153,6 @@
             var routeId = 0;
             var timelineService = {};
             var timeline = {};
-            var days = [];
-            var finalDay = {};
-            var finalDayDate = "";
-            var finalDayEstHours = 0;
-            var suggestedReturnLocal = "";
-            var suggestedReturnUtc = "";
-            var planTiming = {};
             var delays = [];
 
             if (arguments.floatPlanId LTE 0) {
@@ -1228,24 +1223,22 @@
             } else if (len(trim(qPlanRoute.planned_leg_delays_json[1] ?: ""))) {
                 delays = deserializeJSON(qPlanRoute.planned_leg_delays_json[1]);
             }
-            if (arrayLen(delays)) {
-                var zone = createObject("java", "java.time.ZoneId").of(departureTimezone);
-                var departureInstant = createObject("java", "java.time.LocalDateTime")
-                    .parse(replace(departureLocal, " ", "T")).atZone(zone).toInstant();
-                var clientUtc = trim(toString(pickValue(requestPayload, ["DEPARTURE_TIME_UTC"], "")));
-                if (len(clientUtc)) {
-                    try {
-                        var candidate = createObject("java", "java.time.Instant").parse(clientUtc);
-                        if (candidate.atZone(zone).toLocalDateTime().equals(departureInstant.atZone(zone).toLocalDateTime())) {
-                            departureInstant = candidate;
-                        }
-                    } catch (any invalidClientClock) {
-                        // The validated local departure remains authoritative for this preview.
+            var zone = createObject("java", "java.time.ZoneId").of(departureTimezone);
+            var departureInstant = createObject("java", "java.time.LocalDateTime")
+                .parse(replace(departureLocal, " ", "T")).atZone(zone).toInstant();
+            var clientUtc = trim(toString(pickValue(requestPayload, ["DEPARTURE_TIME_UTC"], "")));
+            if (len(clientUtc)) {
+                try {
+                    var candidate = createObject("java", "java.time.Instant").parse(clientUtc);
+                    if (candidate.atZone(zone).toLocalDateTime().equals(departureInstant.atZone(zone).toLocalDateTime())) {
+                        departureInstant = candidate;
                     }
+                } catch (any invalidClientClock) {
+                    // The validated local departure remains authoritative for this preview.
                 }
-                planTiming = {departureUtc=departureInstant.toString(), timezone=departureTimezone,
-                    routeInstanceId=routeInstanceId, delays=delays};
             }
+            var planTiming = {departureUtc=departureInstant.toString(), timezone=departureTimezone,
+                routeInstanceId=routeInstanceId, delays=delays, includeScheduledLegs=true};
             timelineService = createObject("component", resolveApiV1ComponentPath("RouteTimelineService")).init("fpw");
             timeline = timelineService.generateCruiseTimeline(
                 userId = arguments.userId,
@@ -1264,77 +1257,29 @@
                 return result;
             }
 
-            days = (structKeyExists(timeline, "days") AND isArray(timeline.days)) ? timeline.days : [];
-            if (!arrayLen(days)) {
-                result.ERROR = "TIMELINE_EMPTY";
-                result.MESSAGE = "Route timeline returned no cruise days.";
-                return result;
+            if (!structKeyExists(timeline, "days") OR !isArray(timeline.days) OR !arrayLen(timeline.days)) {
+                return {SUCCESS=false, ERROR="TIMELINE_EMPTY", MESSAGE="Route timeline returned no cruise days."};
             }
-
-            finalDay = days[arrayLen(days)];
-            finalDayDate = trim(toString(pickValue(finalDay, ["date", "DATE"], "")));
-            finalDayEstHours = val(pickValue(finalDay, ["est_hours", "EST_HOURS"], 0));
-            if (arrayLen(delays)) {
-                if (!structKeyExists(timeline, "plannedLegs") OR !arrayLen(timeline.plannedLegs)) {
-                    return {SUCCESS=false, ERROR="TIMELINE_UNAVAILABLE", MESSAGE="The planned leg schedule is unavailable."};
-                }
-                result.SCHEDULED_LEGS = timeline.plannedLegs;
-                suggestedReturnUtc = timeline.plannedLegs[arrayLen(timeline.plannedLegs)].arrivalUtc;
-                var arrival = createObject("java", "java.time.Instant").parse(suggestedReturnUtc).atZone(zone);
-                suggestedReturnLocal = arrival.format(createObject("java", "java.time.format.DateTimeFormatter").ofPattern("yyyy-MM-dd HH:mm:ss"));
-                finalDayDate = timeline.plannedSummary.finalDayDate;
-                finalDayEstHours = timeline.plannedSummary.finalDayEstHours;
-            } else {
-                suggestedReturnLocal = addTimelineHoursToLocalDayStart(
-                    departureLocal = departureLocal,
-                    finalDayDate = finalDayDate,
-                    finalDayEstHours = finalDayEstHours
-                );
+            if (!structKeyExists(timeline, "plannedLegs") OR !arrayLen(timeline.plannedLegs)) {
+                return {SUCCESS=false, ERROR="TIMELINE_UNAVAILABLE", MESSAGE="The planned leg schedule is unavailable."};
             }
-            if (!len(suggestedReturnLocal)) {
-                result.ERROR = "RETURN_TIME_UNAVAILABLE";
-                result.MESSAGE = "Suggested return time could not be calculated.";
-                return result;
-            }
+            var finalArrivalUtc = timeline.plannedLegs[arrayLen(timeline.plannedLegs)].arrivalUtc;
+            var arrival = createObject("java", "java.time.Instant").parse(finalArrivalUtc).atZone(zone);
 
             result.SUCCESS = true;
             result.MESSAGE = "Suggested return time calculated.";
-            result.SUGGESTED_RETURN_TIME = suggestedReturnLocal;
+            result.SCHEDULED_LEGS = timeline.plannedLegs;
+            result.SUGGESTED_RETURN_TIME = arrival.format(createObject("java", "java.time.format.DateTimeFormatter").ofPattern("yyyy-MM-dd HH:mm:ss"));
             result.SUGGESTED_RETURN_TIMEZONE = departureTimezone;
-            result.SUGGESTED_RETURN_TIME_UTC = suggestedReturnUtc;
-            result.TOTAL_DAYS = arrayLen(delays) ? timeline.plannedSummary.totalDays : arrayLen(days);
-            result.FINAL_DAY_DATE = finalDayDate;
-            result.FINAL_DAY_EST_HOURS = finalDayEstHours;
+            result.SUGGESTED_RETURN_TIME_UTC = finalArrivalUtc;
+            result.TOTAL_DAYS = timeline.plannedSummary.totalDays;
+            result.FINAL_DAY_DATE = timeline.plannedSummary.finalDayDate;
+            result.FINAL_DAY_EST_HOURS = timeline.plannedSummary.finalDayEstHours;
             result.ROUTE_INSTANCE_ID = routeInstanceId;
             result.ROUTE_ID = routeId;
             result.START_DATE_USED = departureStartDate;
             result.SOURCE = "route_timeline";
             return result;
-        </cfscript>
-    </cffunction>
-
-    <cffunction name="addTimelineHoursToLocalDayStart" access="private" returntype="string" output="false">
-        <cfargument name="departureLocal" type="string" required="true">
-        <cfargument name="finalDayDate" type="string" required="true">
-        <cfargument name="finalDayEstHours" type="numeric" required="true">
-        <cfscript>
-            var departureClock = "";
-            var dayStart = "";
-            var returnLocal = "";
-            var minutesToAdd = int(round(val(arguments.finalDayEstHours) * 60));
-
-            if (
-                !reFind("^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$", arguments.departureLocal)
-                OR !reFind("^\d{4}-\d{2}-\d{2}$", arguments.finalDayDate)
-                OR minutesToAdd LT 0
-            ) {
-                return "";
-            }
-
-            departureClock = mid(arguments.departureLocal, 12, 8);
-            dayStart = parseDateTime(arguments.finalDayDate & " " & departureClock);
-            returnLocal = dateAdd("n", minutesToAdd, dayStart);
-            return dateFormat(returnLocal, "yyyy-mm-dd") & " " & timeFormat(returnLocal, "HH:mm:ss");
         </cfscript>
     </cffunction>
 
@@ -3991,9 +3936,61 @@
     <cffunction name="loadOrderedFloatPlanLegs" access="private" returntype="query" output="false">
         <cfargument name="routeInstanceId" type="numeric" required="true">
         <cfreturn queryExecute(
-            "SELECT leg_order, COALESCE(start_name,'') AS start_name, COALESCE(end_name,'') AS end_name
+            "SELECT id, leg_order, COALESCE(start_name,'') AS start_name, COALESCE(end_name,'') AS end_name
                FROM route_instance_legs WHERE route_instance_id = :instance ORDER BY leg_order, id",
             {instance={value=arguments.routeInstanceId, cfsqltype="cf_sql_integer"}}, {datasource="fpw"})>
+    </cffunction>
+
+    <cffunction name="loadWizardLegNotes" access="private" returntype="array" output="false">
+        <cfargument name="userId" type="numeric" required="true">
+        <cfargument name="planId" type="numeric" required="true">
+        <cfscript>
+            var rows = queryExecute(
+                "SELECT n.route_instance_leg_id, n.note_text
+                   FROM floatplan_leg_notes n
+                   JOIN floatplans p ON p.floatPlanId = n.floatplan_id
+                   JOIN route_instances r ON r.id = p.route_instance_id AND r.user_id = :uid
+                   JOIN route_instance_legs l ON l.id = n.route_instance_leg_id AND l.route_instance_id = r.id
+                  WHERE p.floatPlanId = :pid AND p.userId = :uid
+                  ORDER BY l.leg_order",
+                {pid={value=arguments.planId,cfsqltype="cf_sql_integer"},
+                 uid={value=toString(arguments.userId),cfsqltype="cf_sql_varchar"}},
+                {datasource="fpw"}
+            );
+            var notes = [];
+            for (var row in rows) {
+                arrayAppend(notes, {"routeInstanceLegId"=row.route_instance_leg_id, "noteText"=row.note_text});
+            }
+            return notes;
+        </cfscript>
+    </cffunction>
+
+    <cffunction name="validateWizardLegNotes" access="private" returntype="struct" output="false">
+        <cfargument name="entries" required="true">
+        <cfargument name="routeInstanceId" type="numeric" required="true">
+        <cfscript>
+            var invalid = {SUCCESS=false, ERROR="INVALID_LEG_NOTE",
+                MESSAGE="Each leg note must identify a current route leg and contain up to 1,000 characters of text."};
+            if (!isArray(arguments.entries)) return invalid;
+            if (!arrayLen(arguments.entries)) return {SUCCESS=true};
+            var ids = [];
+            var seen = {};
+            for (var entry in arguments.entries) {
+                if (!isStruct(entry) OR isNull(entry.routeInstanceLegId) OR !isSimpleValue(entry.routeInstanceLegId)
+                    OR !reFind("^[1-9][0-9]{0,9}$", toString(entry.routeInstanceLegId)) OR val(entry.routeInstanceLegId) GT 2147483647
+                    OR isNull(entry.noteText) OR !isInstanceOf(entry.noteText, "java.lang.String")) return invalid;
+                if (entry.noteText.codePointCount(0, len(entry.noteText)) GT 1000 OR structKeyExists(seen, entry.routeInstanceLegId)) return invalid;
+                seen[entry.routeInstanceLegId] = true;
+                arrayAppend(ids, entry.routeInstanceLegId);
+            }
+            var matched = queryExecute(
+                "SELECT id FROM route_instance_legs WHERE route_instance_id = :rid AND id IN (:ids) FOR UPDATE",
+                {rid={value=arguments.routeInstanceId,cfsqltype="cf_sql_integer"},
+                 ids={value=arrayToList(ids),list=true,cfsqltype="cf_sql_integer"}},
+                {datasource="fpw"}
+            );
+            return matched.recordCount EQ arrayLen(ids) ? {SUCCESS=true} : invalid;
+        </cfscript>
     </cffunction>
 
     <cffunction name="validatePlannedLegDelays" access="private" returntype="struct" output="false">
@@ -4142,6 +4139,7 @@
             qLegs = loadOrderedFloatPlanLegs(routeInstanceId);
             for (i = 1; i LTE qLegs.recordCount; i++) {
                 arrayAppend(defaults.LEGS, {
+                    "routeInstanceLegId" = val(qLegs.id[i]),
                     "legOrder" = val(qLegs.leg_order[i]),
                     "startName" = trim(toString(qLegs.start_name[i])),
                     "endName" = trim(toString(qLegs.end_name[i]))
@@ -4513,6 +4511,7 @@
             var preserveArrivalSchedule = false;
             var submittedDelays = structKeyExists(floatPlan, "PLANNED_LEG_DELAYS");
             var checkedDelays = {};
+            var legNoteEdits = structKeyExists(floatPlan, "LEG_NOTES") ? floatPlan.LEG_NOTES : [];
 
             if (planId GT 0) {
                 existingPlanRow = queryExecute(
@@ -4828,6 +4827,13 @@
                     checkedDelays = validatePlannedLegDelays(floatPlan.PLANNED_LEG_DELAYS, routeInstanceId);
                     if (!checkedDelays.SUCCESS) return checkedDelays;
                 }
+                if (structKeyExists(floatPlan, "LEG_NOTES")) {
+                    if (routeInstanceId NEQ lockedRouteInstanceId) {
+                        return {SUCCESS=false, ERROR="INVALID_LEG_NOTE", MESSAGE="The route changed. Reopen the float plan before saving leg notes."};
+                    }
+                    var noteValidation = validateWizardLegNotes(legNoteEdits, lockedRouteInstanceId);
+                    if (!noteValidation.SUCCESS) return noteValidation;
+                }
                 submittedOwnershipResult = validateSubmittedPlanResourceOwnership(
                     userId = arguments.userId,
                     vesselId = vesselId,
@@ -5014,6 +5020,22 @@
                     );
                 }
 
+                for (var legNote in legNoteEdits) {
+                    var noteParams = {pid={value=planId,cfsqltype="cf_sql_integer"},
+                        lid={value=legNote.routeInstanceLegId,cfsqltype="cf_sql_integer"}};
+                    if (len(legNote.noteText)) {
+                        noteParams.body = {value=legNote.noteText,cfsqltype="cf_sql_varchar"};
+                        queryExecute(
+                            "INSERT INTO floatplan_leg_notes (floatplan_id, route_instance_leg_id, note_text)
+                             VALUES (:pid, :lid, :body) ON DUPLICATE KEY UPDATE note_text = VALUES(note_text)",
+                            noteParams, {datasource=ds}
+                        );
+                    } else {
+                        queryExecute("DELETE FROM floatplan_leg_notes WHERE floatplan_id = :pid AND route_instance_leg_id = :lid",
+                            noteParams, {datasource=ds});
+                    }
+                }
+
                 // Reinsert passengers
                 for (var pIndex = 1; pIndex LTE arrayLen(selectedPassengers); pIndex++) {
                     var p = selectedPassengers[pIndex];
@@ -5090,6 +5112,7 @@
             result.SUCCESS = true;
             result.FLOATPLANID = planId;
             result.FLOATPLAN = savedPlan;
+            result.LEG_NOTES = loadWizardLegNotes(arguments.userId, planId);
             result.PLAN_PASSENGERS = savedSelections.PASSENGERS;
             result.PLAN_CONTACTS = savedSelections.CONTACTS;
             result.PLAN_WAYPOINTS = savedSelections.WAYPOINTS;

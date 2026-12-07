@@ -925,7 +925,7 @@
                     routeId = { value=routeIdVal, cfsqltype="cf_sql_integer" },
                     uid = { value=toString(userIdVal), cfsqltype="cf_sql_varchar" }
                 };
-                if (structKeyExists(arguments.planTiming, "routeInstanceId") AND structCount(planDelayIndex(arguments.planTiming))) {
+                if (structKeyExists(arguments.planTiming, "routeInstanceId")) {
                     qInstSql &= " AND id = :planRouteInstanceId";
                     qInstParams.planRouteInstanceId = { value=arguments.planTiming.routeInstanceId, cfsqltype="cf_sql_integer" };
                 }
@@ -1303,7 +1303,7 @@
             var segmentLockAssigned = false;
             var sliceMeta = {};
             var sliceEpsilon = 0.0001;
-            var hasPlanDelays = structCount(planDelayIndex(arguments.planTiming)) GT 0;
+            var buildLegSchedule = (arguments.planTiming.includeScheduledLegs ?: false) OR structCount(planDelayIndex(arguments.planTiming)) GT 0;
             var planLegInputs = [];
             var plannedLegs = [];
             var plannedSummary = {};
@@ -1550,7 +1550,7 @@
                     segHours += (segLockTimeMin / 60);
                 }
                 if (segHours LT 0) segHours = 0;
-                if (hasPlanDelays) {
+                if (buildLegSchedule) {
                     arrayAppend(planLegInputs, {
                         "legOrder"=segOrderIndexVal, "startName"=segStartName, "endName"=segEndName,
                         "durationSeconds"=segHours * 3600
@@ -1740,7 +1740,7 @@
                 "total_required_fuel"=roundTo2(totalRequiredFuel)
             };
             out.days = days;
-            if (hasPlanDelays) {
+            if (buildLegSchedule) {
                 plannedLegs = schedulePlanLegs(planLegInputs, arguments.planTiming, maxHoursVal, plannedSummary);
                 if (arrayLen(plannedLegs)) {
                     out.plannedLegs = plannedLegs;
@@ -1804,7 +1804,7 @@
                 if (minutes GT 0) hasApplicableDelay = true;
                 previousLeg = leg;
             }
-            if (!hasApplicableDelay) return [];
+            if (!arrayLen(arguments.legs) OR (!hasApplicableDelay AND !(arguments.planTiming.includeScheduledLegs ?: false))) return [];
 
             var instantType = createObject("java", "java.time.Instant");
             var zone = createObject("java", "java.time.ZoneId").of(arguments.planTiming.timezone);

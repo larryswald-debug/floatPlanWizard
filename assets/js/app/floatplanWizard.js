@@ -314,7 +314,7 @@
     return "";
   }
 
-  function normalizeFloatPlan(source) {
+  function normalizeFloatPlan(source, preciseClocks) {
     var plan = createEmptyFloatPlan();
     if (source && typeof source === "object") {
       Object.keys(source).forEach(function (key) {
@@ -326,6 +326,13 @@
     plan.OPERATORID = numeric(plan.OPERATORID);
     plan.OPERATOR_HAS_PFD = !!plan.OPERATOR_HAS_PFD;
     plan.RESCUE_CENTERID = numeric(plan.RESCUE_CENTERID);
+    ["DEPARTURE", "RETURN"].forEach(function (field) {
+      preciseClocks[field] = {
+        local: plan[field + "_TIME"],
+        zone: plan[field + "_TIMEZONE"],
+        utc: plan[field + "_TIME_UTC"]
+      };
+    });
     plan.DEPARTURE_TIME = toDateTimeLocal(plan.DEPARTURE_TIME);
     plan.ACTUAL_DEPARTURE_AT_UTC = String(plan.ACTUAL_DEPARTURE_AT_UTC == null ? "" : plan.ACTUAL_DEPARTURE_AT_UTC).trim();
     plan.HAS_ACTUAL_DEPARTURE = truthyAccessValue(plan.HAS_ACTUAL_DEPARTURE) || !!plan.ACTUAL_DEPARTURE_AT_UTC;
@@ -582,6 +589,7 @@
     defaults.LEG_COUNT = numeric(defaults.LEG_COUNT);
     defaults.LEGS = toArray(defaults.LEGS).map(function (leg) {
       return {
+        routeInstanceLegId: numeric(leg.routeInstanceLegId || leg.ROUTEINSTANCELEGID),
         legOrder: numeric(leg.legOrder || leg.LEGORDER),
         startName: String(leg.startName || leg.STARTNAME || ""),
         endName: String(leg.endName || leg.ENDNAME || "")
@@ -589,6 +597,20 @@
     }).sort(function (left, right) { return left.legOrder - right.legOrder; });
     defaults.WAYPOINT_SELECTIONS = toArray(defaults.WAYPOINT_SELECTIONS);
     return defaults;
+  }
+
+  function loadLegNotes(legs, savedNotes) {
+    var notes = {};
+    legs.forEach(function (leg) {
+      if (leg.routeInstanceLegId > 0) notes[leg.routeInstanceLegId] = { text: "", savedText: "" };
+    });
+    toArray(savedNotes).forEach(function (item) {
+      var note = notes[numeric(item.routeInstanceLegId || item.ROUTEINSTANCELEGID)];
+      if (!note) return;
+      note.text = String(item.noteText ?? item.NOTETEXT ?? "");
+      note.savedText = note.text;
+    });
+    return notes;
   }
 
   function buildPlannedDelayRows(legs, storedDelays) {
@@ -605,26 +627,82 @@
       }
       return Object.assign({}, leg, {
         nextLegOrder: legs[index + 1].legOrder,
-        days: Math.floor(minutes / 1440),
-        hours: Math.floor(minutes % 1440 / 60),
-        minutes: minutes % 60
+        delayMinutes: minutes, departureDate: "", departureTime: "",
+        departureMinuteUtc: null, edited: false, error: "", hasOvernightWait: false
       });
     });
   }
 
-  function plannedDelayMinutes(row) {
-    var parts = [row.days, row.hours, row.minutes];
-    if (!parts.every(function (part) { return /^\d*$/.test(String(part)); })) return null;
-    var total = Number(row.days) * 1440 + Number(row.hours) * 60 + Number(row.minutes);
-    return Number.isSafeInteger(total) ? total : null;
+  function formatStayLength(minutes, compact) {
+    if (!minutes) return compact ? "0m" : "0 days, 0 hours, 0 minutes";
+    var parts = [];
+    [[Math.floor(minutes / 1440), "day"], [Math.floor(minutes % 1440 / 60), "hour"], [minutes % 60, "minute"]]
+      .forEach(function (part) {
+        if (part[0]) parts.push(compact ? part[0] + part[1][0] : part[0] + " " + part[1] + (part[0] === 1 ? "" : "s"));
+      });
+    return parts.join(compact ? " " : ", ");
   }
 
-  function formatPlannedTime(utc, timezone) {
-    if (!utc) return "";
+  function localStayMinute(utcMinute, timezone) {
+    var date = new Date(utcMinute * 60000);
+    return new Date(date.getTime() + getTimeZoneOffset(timezone, date, true)).toISOString().slice(0, 16);
+  }
+
+  function updatePlannedStay(stop, arrivalUtc, timezone) {
+    var arrival = utcInstant(arrivalUtc);
+    if (!arrival) {
+      stop.error = "The projected arrival for this leg is unavailable.";
+      return;
+    }
+    // A selected minute inherits the arrival's entire subminute component.
+    // Those components cancel in the elapsed difference, even for submillisecond timestamps.
+    var arrivalMinute = Math.floor(arrival.getTime() / 60000);
+    var departureMinute = arrivalMinute + stop.delayMinutes;
+    stop.error = "";
+    if (!stop.edited) {
+      var local = localStayMinute(departureMinute, timezone);
+      stop.departureDate = local.slice(0, 10);
+      stop.departureTime = local.slice(11);
+    } else {
+      var selected = stop.departureDate + "T" + stop.departureTime;
+      if (!stop.departureDate || !stop.departureTime) {
+        stop.error = "Enter both a planned departure date and time.";
+        return;
+      }
+      // Preserve the occurrence already displayed or chosen during a repeated hour.
+      if (stop.departureMinuteUtc !== null && localStayMinute(stop.departureMinuteUtc, timezone) === selected) {
+        departureMinute = stop.departureMinuteUtc;
+      } else if (localStayMinute(arrivalMinute, timezone) === selected) {
+        departureMinute = arrivalMinute;
+      } else {
+        var resolved = plannedDelayDepartureUtc({ DEPARTURE_TIME: selected, DEPARTURE_TIMEZONE: timezone });
+        departureMinute = Date.parse(resolved) / 60000;
+        if (!Number.isSafeInteger(departureMinute) || localStayMinute(departureMinute, timezone) !== selected) {
+          stop.error = "Enter a valid local departure time in " + timezone + ".";
+          return;
+        }
+      }
+      stop.departureMinuteUtc = departureMinute;
+      if (departureMinute < arrivalMinute) {
+        stop.error = "Planned departure cannot be earlier than the projected arrival.";
+        return;
+      }
+      stop.delayMinutes = departureMinute - arrivalMinute;
+    }
+    stop.departureMinuteUtc = departureMinute;
+  }
+
+  function utcInstant(utc) {
+    if (!utc) return null;
     var instant = String(utc).trim().replace(" ", "T");
     if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(instant)) instant += "Z";
     var date = new Date(instant);
-    if (!Number.isFinite(date.getTime())) return "";
+    return Number.isFinite(date.getTime()) ? date : null;
+  }
+
+  function formatPlannedTime(utc, timezone) {
+    var date = utcInstant(utc);
+    if (!date) return "";
     return date.toLocaleString("en-US", {
       timeZone: timezone, month: "short", day: "numeric", year: "numeric",
       hour: "numeric", minute: "2-digit", timeZoneName: "short"
@@ -858,6 +936,23 @@
       || toClientUtcIso(plan.DEPARTURE_TIME, plan.DEPARTURE_TIMEZONE);
   }
 
+  // The picker displays minutes. Retain the saved or suggested pair while those
+  // fields are untouched, including seconds and the occurrence of a repeated hour.
+  function applyPreciseClock(plan, field, clock) {
+    if (!clock || !clock.local || plan[field + "_TIMEZONE"] !== clock.zone
+        || toDateTimeLocal(clock.local) !== plan[field + "_TIME"]) return false;
+    var instant = utcInstant(clock.utc);
+    if (!instant) return false;
+    plan[field + "_TIME"] = clock.local;
+    plan[field + "_TIME_UTC"] = instant.toISOString();
+    return true;
+  }
+
+  function retainRouteReturn(plan, suggestion) {
+    var value = toDateTimeLocal(plan.RETURN_TIME);
+    return !!value && (value !== suggestion.lastReturnTime || suggestion.manualReturnEdited);
+  }
+
   function applyClientUtcFields(plan) {
     if (!plan) return;
     if (!hasActualDeparture(plan)) {
@@ -976,37 +1071,62 @@
         waypointSearchQuery: "",
         mobileWaypointsSummaryOpen: true,
         routeDefaults: normalizeRouteDefaults({}),
+        legNotes: {},
         plannedDelayRows: [],
+        expandedItineraryLegs: {},
         plannedDelayEdited: false,
         scheduleByLeg: {},
         suggestedReturnLabel: "",
         scheduleError: "",
+        preciseRouteClocks: {},
         routeReturnSuggestion: {
           isLoading: false,
+          pending: null,
           requestId: 0,
           applying: false,
           lastReturnTime: "",
           lastReturnTimezone: "",
-          lastReturnUtc: "",
           manualReturnEdited: false
         }
       };
     },
 
     computed: {
+      showRouteItinerary: function () {
+        return this.isFromRoutePlan() && this.routeDefaults.LEGS.length > 0 && String(this.fp.FLOATPLAN.STATUS).toUpperCase() === "DRAFT";
+      },
+
+      itineraryLegs: function () {
+        var zone = this.fp.FLOATPLAN.DEPARTURE_TIMEZONE;
+        var formatter = zone && Object.keys(this.scheduleByLeg).length ? new Intl.DateTimeFormat("en-US", {
+          timeZone: zone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short"
+        }) : null;
+        function display(instant) { return instant && formatter ? formatter.format(instant) : "—"; }
+        return this.routeDefaults.LEGS.map(function (leg, index) {
+          var stop = this.plannedDelayRows[index];
+          var schedule = this.scheduleByLeg[leg.legOrder] || {};
+          return {
+            leg: leg, stop: stop, note: this.legNotes[leg.routeInstanceLegId],
+            originDeparture: display(utcInstant(schedule.departureUtc)),
+            arrival: display(utcInstant(schedule.arrivalUtc)),
+            plannedDeparture: display(stop && !stop.error && stop.departureMinuteUtc != null
+              && schedule.arrivalUtc ? new Date(stop.departureMinuteUtc * 60000) : null)
+          };
+        }, this);
+      },
+
       showPlannedDelays: function () {
         return this.plannedDelayRows.length > 0 && String(this.fp.FLOATPLAN.STATUS).toUpperCase() === "DRAFT";
       },
 
       hasDelayScheduleToSave: function () {
         return this.showPlannedDelays && (this.plannedDelayEdited ||
-          this.plannedDelayRows.some(function (row) { return plannedDelayMinutes(row) > 0; }));
+          this.plannedDelayRows.some(function (row) { return row.delayMinutes > 0; }));
       },
 
       plannedDelayError: function () {
-        var invalid = this.plannedDelayRows.find(function (row) { return plannedDelayMinutes(row) === null; });
-        return invalid ? "Check the delay after leg " + invalid.legOrder
-          + ". Enter whole, nonnegative days, hours and minutes." : "";
+        var invalid = this.plannedDelayRows.find(function (row) { return row.error; });
+        return invalid ? "Leg " + invalid.legOrder + ": " + invalid.error : "";
       },
 
       memberNameRequired: function () {
@@ -1239,6 +1359,7 @@
       validateStep: function (stepNumber) {
         this.clearFieldErrors();
         if (this.showPlannedDelays && stepNumber === this.totalSteps - 1 && this.plannedDelayError) {
+          this.expandInvalidItineraryLegs();
           this.setStatus(this.plannedDelayError, false);
           return false;
         }
@@ -1262,8 +1383,10 @@
 
         // Custom cross-field rules for step 2 (or final step 6)
         if ((stepNumber === 2 || stepNumber === 6) && payload.DEPARTURE_TIME && payload.RETURN_TIME) {
-          var depart = parseDateTimeInTimeZone(payload.DEPARTURE_TIME, payload.DEPARTURE_TIMEZONE);
-          var ret = parseDateTimeInTimeZone(payload.RETURN_TIME, payload.RETURN_TIMEZONE);
+          var routeDraft = this.isFromRoutePlan() && String(payload.STATUS).toUpperCase() === "DRAFT";
+          var exact = routeDraft ? this.buildSavePayload().FLOATPLAN : null;
+          var depart = exact ? utcInstant(exact.DEPARTURE_TIME_UTC) : parseDateTimeInTimeZone(payload.DEPARTURE_TIME, payload.DEPARTURE_TIMEZONE);
+          var ret = exact ? utcInstant(exact.RETURN_TIME_UTC) : parseDateTimeInTimeZone(payload.RETURN_TIME, payload.RETURN_TIMEZONE);
           var now = new Date();
           if (depart && ret && ret <= depart) {
             if (!errors) errors = {};
@@ -1423,7 +1546,6 @@
           state.manualReturnEdited = false;
           state.lastReturnTime = "";
           state.lastReturnTimezone = "";
-          state.lastReturnUtc = "";
           this.requestRouteReturnSuggestion();
           return;
         }
@@ -1434,12 +1556,14 @@
       },
 
       handleDepartureTimingChanged: function (field) {
+        this.preciseRouteClocks.DEPARTURE = null;
         this.clearFieldError(field);
         this.$nextTick(this.requestRouteReturnSuggestion);
       },
 
       handleReturnTimeInput: function () {
         var self = this;
+        this.preciseRouteClocks.RETURN = null;
         this.clearFieldError("RETURN_TIME");
         this.routeReturnSuggestion.manualReturnEdited = true;
         this.$nextTick(function () {
@@ -1449,7 +1573,8 @@
 
       handleReturnTimezoneInput: function () {
         this.clearFieldError("RETURN_TIMEZONE");
-        if (this.hasDelayScheduleToSave && this.fp.FLOATPLAN.RETURN_TIME) {
+        this.preciseRouteClocks.RETURN = null;
+        if (this.isFromRoutePlan() && this.fp.FLOATPLAN.RETURN_TIME) {
           this.routeReturnSuggestion.manualReturnEdited = true;
         }
       },
@@ -1458,49 +1583,128 @@
         return this.plannedDelayRows.map(function (row) {
           return {
             legOrder: row.legOrder, startName: row.startName, endName: row.endName,
-            minutes: plannedDelayMinutes(row)
+            minutes: row.delayMinutes
           };
         });
       },
 
+      noteLength: function (value) {
+        return Array.from(value).length;
+      },
+
+      editLegNote: function (note, input) {
+        var text = input.value;
+        var overflow = this.noteLength(text) - 1000;
+        if (overflow > 0) {
+          // Limit the insertion without dropping existing text after the caret.
+          var caret = input.selectionStart;
+          var prefix = Array.from(text.slice(0, caret));
+          var kept = prefix.slice(0, Math.max(0, prefix.length - overflow)).join("");
+          text = kept + text.slice(caret);
+          input.value = text;
+          input.setSelectionRange(kept.length, kept.length);
+        }
+        note.text = text;
+      },
+
       buildSavePayload: function () {
         var plan = Object.assign({}, this.fp.FLOATPLAN);
+        if (this.showRouteItinerary) {
+          var changes = [];
+          this.routeDefaults.LEGS.forEach(function (leg) {
+            var note = this.legNotes[leg.routeInstanceLegId];
+            if (note && note.text !== note.savedText) {
+              changes.push({ routeInstanceLegId: leg.routeInstanceLegId, noteText: note.text });
+            }
+          }, this);
+          if (changes.length) plan.LEG_NOTES = changes;
+        }
         applyClientUtcFields(plan);
         if (this.showPlannedDelays) {
           plan.PLANNED_LEG_DELAYS = this.plannedDelayPayload();
-          if (plan.PLANNED_LEG_DELAYS.some(function (row) { return row.minutes > 0; })) {
-            plan.DEPARTURE_TIME_UTC = plannedDelayDepartureUtc(plan);
-            var suggestion = this.routeReturnSuggestion;
-            if (!suggestion.manualReturnEdited && suggestion.lastReturnUtc
-                && plan.RETURN_TIME === suggestion.lastReturnTime && plan.RETURN_TIMEZONE === suggestion.lastReturnTimezone) {
-              plan.RETURN_TIME_UTC = suggestion.lastReturnUtc;
-            } else if (!suggestion.manualReturnEdited && this.fp.FLOATPLAN.RETURN_TIME_UTC) {
-              plan.RETURN_TIME_UTC = this.fp.FLOATPLAN.RETURN_TIME_UTC;
-            } else {
-              plan.RETURN_TIME_UTC = arrivalRevisionUtcIso(plan.RETURN_TIME, plan.RETURN_TIMEZONE) || plan.RETURN_TIME_UTC;
-            }
-          }
         } else {
           delete plan.PLANNED_LEG_DELAYS;
+        }
+        if (this.isFromRoutePlan() && String(plan.STATUS).toUpperCase() === "DRAFT") {
+          if (!applyPreciseClock(plan, "DEPARTURE", this.preciseRouteClocks.DEPARTURE) && plan.DEPARTURE_TIME) {
+            plan.DEPARTURE_TIME_UTC = plannedDelayDepartureUtc(plan);
+          }
+          if (!applyPreciseClock(plan, "RETURN", this.preciseRouteClocks.RETURN) && plan.RETURN_TIME) {
+            plan.RETURN_TIME_UTC = arrivalRevisionUtcIso(plan.RETURN_TIME, plan.RETURN_TIMEZONE) || plan.RETURN_TIME_UTC;
+          }
         }
         return { FLOATPLAN: plan, PASSENGERS: this.fp.PASSENGERS, CONTACTS: this.fp.CONTACTS, WAYPOINTS: this.fp.WAYPOINTS };
       },
 
       saveCurrentPlan: async function () {
+        var plan = this.fp.FLOATPLAN;
+        var state = this.routeReturnSuggestion;
+        var scheduleFailure = "The route schedule could not be recalculated. Check the departure and try again.";
+        if (this.showPlannedDelays && this.plannedDelayError) {
+          this.expandInvalidItineraryLegs();
+          throw { MESSAGE: this.plannedDelayError };
+        }
         if (this.hasDelayScheduleToSave) {
-          if (this.plannedDelayError) throw { MESSAGE: this.plannedDelayError };
-          var plan = this.fp.FLOATPLAN;
           if (plan.DEPARTURE_TIME && plan.DEPARTURE_TIMEZONE && !(await this.requestRouteReturnSuggestion())) {
-            throw { MESSAGE: "The route schedule could not be recalculated. Check the departure and try again." };
+            this.expandInvalidItineraryLegs();
+            throw { MESSAGE: this.plannedDelayError || scheduleFailure };
+          }
+          if (this.plannedDelayRows.some(function (row) { return row.edited; }) && (!plan.DEPARTURE_TIME || !plan.DEPARTURE_TIMEZONE)) {
+            throw { MESSAGE: scheduleFailure };
+          }
+        } else if (this.isFromRoutePlan() && String(plan.STATUS).toUpperCase() === "DRAFT" && !retainRouteReturn(plan, state)) {
+          // The departure input queues its preview on the next Vue tick.
+          await this.$nextTick();
+          while (state.pending && !retainRouteReturn(plan, state)) {
+            var requested = state.requestId;
+            var calculated = await state.pending;
+            if (!calculated && requested === state.requestId && !retainRouteReturn(plan, state)) {
+              throw { MESSAGE: scheduleFailure };
+            }
           }
         }
-        return window.Api.saveFloatPlan(this.buildSavePayload());
+        var payload = this.buildSavePayload();
+        var notes = this.legNotes;
+        var response = await window.Api.saveFloatPlan(payload);
+        (payload.FLOATPLAN.LEG_NOTES || []).forEach(function (change) {
+          notes[change.routeInstanceLegId].savedText = change.noteText;
+        });
+        return response;
       },
 
-      editPlannedDelay: function (row, unit, value) {
-        row[unit] = value.trim();
+      formatStayLength: formatStayLength,
+
+      expandInvalidItineraryLegs: function () {
+        this.plannedDelayRows.forEach(function (stop) {
+          if (stop.error) this.expandedItineraryLegs[stop.legOrder] = true;
+        }, this);
+      },
+
+      editPlannedDeparture: function (row, field, value) {
+        row[field] = value;
+        row.edited = true;
         this.plannedDelayEdited = true;
-        this.requestRouteReturnSuggestion();
+        var leg = this.scheduleByLeg[row.legOrder];
+        updatePlannedStay(row, leg && leg.arrivalUtc, this.fp.FLOATPLAN.DEPARTURE_TIMEZONE);
+        this.suggestedReturnLabel = "";
+        if (!row.error) return this.requestRouteReturnSuggestion();
+      },
+
+      syncPlannedStays: function (schedule, timezone) {
+        for (var i = 0; i < this.plannedDelayRows.length; i++) {
+          var stop = this.plannedDelayRows[i];
+          var leg = schedule[stop.legOrder];
+          var previousMinutes = stop.delayMinutes;
+          updatePlannedStay(stop, leg && leg.arrivalUtc, timezone);
+          var nextLeg = schedule[stop.nextLegOrder];
+          var departure = utcInstant(nextLeg && nextLeg.departureUtc);
+          stop.hasOvernightWait = !stop.error && !!departure &&
+            Math.floor(departure.getTime() / 60000) > stop.departureMinuteUtc;
+          if (stop.error) break;
+          // Only the server can project the legs after this revised stay.
+          if (stop.delayMinutes !== previousMinutes) return true;
+        }
+        return false;
       },
 
       requestRouteReturnSuggestion: function () {
@@ -1508,11 +1712,12 @@
         var plan = this.fp && this.fp.FLOATPLAN ? this.fp.FLOATPLAN : {};
         var self = this;
         var requestId = ++state.requestId;
+        state.pending = null;
         state.isLoading = false;
         this.suggestedReturnLabel = "";
-        this.scheduleByLeg = {};
         this.scheduleError = "";
-        if (this.isLoading || this.plannedDelayError || !this.isFromRoutePlan() || String(plan.STATUS).toUpperCase() === "ACTIVE") {
+        if (this.isLoading || !this.isFromRoutePlan() || String(plan.STATUS).toUpperCase() === "ACTIVE") {
+          this.scheduleByLeg = {};
           return;
         }
         if (!window.Api || typeof window.Api.suggestFloatPlanReturnTime !== "function") {
@@ -1523,16 +1728,12 @@
         var departureTime = toDateTimeLocal(plan.DEPARTURE_TIME);
         var departureTimezone = (plan.DEPARTURE_TIMEZONE || "").toString().trim();
         if (!(planId > 0) || !departureTime || !departureTimezone) {
+          this.scheduleByLeg = {};
           return;
         }
 
-        var protectExplicitReturn = this.hasDelayScheduleToSave;
-        function retainReturn(value) {
-          var differsFromSuggestion = value !== state.lastReturnTime;
-          return (value && differsFromSuggestion) || (state.manualReturnEdited && (protectExplicitReturn || differsFromSuggestion));
-        }
-        var keepReturn = retainReturn(toDateTimeLocal(plan.RETURN_TIME));
-        if (keepReturn && !this.showPlannedDelays) {
+        var keepReturn = retainRouteReturn(plan, state);
+        if (keepReturn && !this.showRouteItinerary && !this.showPlannedDelays) {
           return;
         }
 
@@ -1542,13 +1743,13 @@
           DEPARTURE_TIME: departureTime,
           DEPARTURE_TIMEZONE: departureTimezone
         };
+        if (!applyPreciseClock(payload, "DEPARTURE", this.preciseRouteClocks.DEPARTURE)) {
+          payload.DEPARTURE_TIME_UTC = plannedDelayDepartureUtc(plan);
+        }
         if (this.showPlannedDelays) {
           payload.PLANNED_LEG_DELAYS = this.plannedDelayPayload();
-          if (payload.PLANNED_LEG_DELAYS.some(function (row) { return row.minutes > 0; })) {
-            payload.DEPARTURE_TIME_UTC = plannedDelayDepartureUtc(plan);
-          }
         }
-        return window.Api.suggestFloatPlanReturnTime(payload)
+        state.pending = window.Api.suggestFloatPlanReturnTime(payload)
           .then(function (data) {
             if (requestId !== state.requestId || plan !== self.fp.FLOATPLAN) {
               return false;
@@ -1558,29 +1759,40 @@
               return false;
             }
             var suggestedTimezone = (data.SUGGESTED_RETURN_TIMEZONE || departureTimezone || "").toString().trim();
-            self.suggestedReturnLabel = formatPlannedTime(data.SUGGESTED_RETURN_TIME_UTC, suggestedTimezone)
-              || suggestedReturnTime.replace("T", " ") + " " + suggestedTimezone;
             var schedule = {};
             toArray(data.SCHEDULED_LEGS).forEach(function (leg) {
+              var arrivalUtc = leg.arrivalUtc || leg.ARRIVALUTC;
+              var departureUtc = leg.departureUtc || leg.DEPARTUREUTC;
               schedule[leg.legOrder || leg.LEGORDER] = {
-                departure: formatPlannedTime(leg.departureUtc || leg.DEPARTUREUTC, suggestedTimezone),
-                arrival: formatPlannedTime(leg.arrivalUtc || leg.ARRIVALUTC, suggestedTimezone)
+                departureUtc: departureUtc, arrivalUtc: arrivalUtc,
+                departure: formatPlannedTime(departureUtc, suggestedTimezone),
+                arrival: formatPlannedTime(arrivalUtc, suggestedTimezone)
               };
             });
             self.scheduleByLeg = schedule;
-            var latestReturnTime = toDateTimeLocal(plan.RETURN_TIME);
-            if (keepReturn || retainReturn(latestReturnTime)) {
+            if (self.showPlannedDelays) {
+              if (self.syncPlannedStays(schedule, suggestedTimezone)) return self.requestRouteReturnSuggestion();
+              if (self.plannedDelayError) return false;
+            }
+            self.suggestedReturnLabel = formatPlannedTime(data.SUGGESTED_RETURN_TIME_UTC, suggestedTimezone)
+              || suggestedReturnTime.replace("T", " ") + " " + suggestedTimezone;
+            if (keepReturn || retainRouteReturn(plan, state)) {
               return true;
             }
             state.applying = true;
             try {
-              plan.RETURN_TIME = suggestedReturnTime;
               if (suggestedTimezone && (isEmptyValue(plan.RETURN_TIMEZONE) || plan.RETURN_TIMEZONE === state.lastReturnTimezone)) {
                 plan.RETURN_TIMEZONE = suggestedTimezone;
               }
-              state.lastReturnTime = suggestedReturnTime;
+              var local = data.SUGGESTED_RETURN_TIME;
+              var instant = utcInstant(data.SUGGESTED_RETURN_TIME_UTC);
+              if (instant && plan.RETURN_TIMEZONE !== suggestedTimezone) {
+                local = new Date(instant.getTime() + getTimeZoneOffset(plan.RETURN_TIMEZONE, instant, true)).toISOString().slice(0, 19);
+              }
+              plan.RETURN_TIME = toDateTimeLocal(local);
+              state.lastReturnTime = plan.RETURN_TIME;
               state.lastReturnTimezone = suggestedTimezone;
-              state.lastReturnUtc = (data.SUGGESTED_RETURN_TIME_UTC || "").toString();
+              self.preciseRouteClocks.RETURN = {local: local, zone: plan.RETURN_TIMEZONE, utc: data.SUGGESTED_RETURN_TIME_UTC};
               state.manualReturnEdited = false;
             } finally {
               state.applying = false;
@@ -1596,8 +1808,10 @@
           .finally(function () {
             if (requestId === state.requestId) {
               state.isLoading = false;
+              state.pending = null;
             }
           });
+        return state.pending;
       },
 
       nextStep: async function () {
@@ -2000,11 +2214,12 @@
               return normalizeRescueCenter(center);
             });
             self.routeDefaults = normalizeRouteDefaults(data.ROUTE_DEFAULTS || {});
+            self.legNotes = loadLegNotes(self.routeDefaults.LEGS, data.LEG_NOTES);
             self.memberAccess = data.MEMBER_ACCESS || data.memberAccess || self.memberAccess || {};
             self.applyMemberProfile(data.MEMBER_PROFILE || data.memberProfile);
             self.premiumSendReceipt = data.PREMIUM_SEND_RECEIPT || data.premiumSendReceipt || { found: false };
 
-            self.fp.FLOATPLAN = normalizeFloatPlan(data.FLOATPLAN);
+            self.fp.FLOATPLAN = normalizeFloatPlan(data.FLOATPLAN, self.preciseRouteClocks);
             self.plannedDelayRows = buildPlannedDelayRows(self.routeDefaults.LEGS, self.fp.FLOATPLAN.PLANNED_LEG_DELAYS);
             self.plannedDelayEdited = false;
             self.fp.PASSENGERS = sortByOrder(
@@ -2097,8 +2312,18 @@
             .filter(function (item) { return !!item; }),
           "SORT_ORDER"
         );
-        this.fp.FLOATPLAN = normalizeFloatPlan(response.FLOATPLAN || response);
-        this.plannedDelayRows = buildPlannedDelayRows(this.routeDefaults.LEGS, this.fp.FLOATPLAN.PLANNED_LEG_DELAYS);
+        var priorPlanId = this.fp.FLOATPLAN.FLOATPLANID;
+        var priorStops = this.plannedDelayRows;
+        this.fp.FLOATPLAN = normalizeFloatPlan(response.FLOATPLAN || response, this.preciseRouteClocks);
+        var samePlan = priorPlanId > 0 && priorPlanId === this.fp.FLOATPLAN.FLOATPLANID;
+        this.plannedDelayRows = buildPlannedDelayRows(this.routeDefaults.LEGS, this.fp.FLOATPLAN.PLANNED_LEG_DELAYS)
+          .map(function (stop, index) {
+            var prior = samePlan && priorStops[index];
+            // Reviewing saves the draft. Back must retain explicit departures in this editing session.
+            if (prior && prior.legOrder === stop.legOrder && prior.startName === stop.startName &&
+                prior.endName === stop.endName && prior.delayMinutes === stop.delayMinutes) return prior;
+            return stop;
+          });
         this.plannedDelayEdited = false;
         this.syncRescueCenterSelection();
         this.fp.PASSENGERS = sortByOrder(
@@ -2488,6 +2713,11 @@
     },
 
     watch: {
+      plannedDelayError: function (next, previous) {
+        if (previous && this.statusMessage && this.statusMessage.message === previous) {
+          this.setStatus(next, false);
+        }
+      },
       isSaving: function (value) {
         setCloseDisabled(!!value);
       }

@@ -21,6 +21,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <cfinclude template="../includes/header_styles.cfm">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-itinerary.css?v=20261207-itinerary">
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
@@ -1220,50 +1221,32 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                                 </button>
                             </div>
 
-                            <p class="small text-muted mb-3">Review the route waypoints attached to this activated route.</p>
-                            <div class="fpw-manifest fpw-manifest--waypoints">
-                                <div class="fpw-manifest__summary">
-                                    <div class="fpw-manifest__summaryhead">
-                                        <h3 class="h6 mb-0">In Route ({{ fp.WAYPOINTS.length }})</h3>
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline-secondary btn-sm d-md-none"
-                                            @click="mobileWaypointsSummaryOpen = !mobileWaypointsSummaryOpen"
-                                            :aria-expanded="mobileWaypointsSummaryOpen ? 'true' : 'false'">
-                                            {{ mobileWaypointsSummaryOpen ? 'Hide' : 'Show' }}
-                                        </button>
-                                    </div>
-                                    <div class="fpw-manifest__summarybody" :class="{ 'is-collapsed-mobile': !mobileWaypointsSummaryOpen }">
-                                        <ul v-if="selectedWaypointDetails.length" class="fpw-manifest__selectedlist">
-                                            <li v-for="item in selectedWaypointDetails" :key="'sel-waypoint-'+item.id">
-                                                <span class="me-2">{{ item.position }}</span>{{ item.label }}
-                                            </li>
-                                        </ul>
-                                        <p v-else class="small text-muted mb-0 mt-2">No waypoints selected.</p>
+                            <cfinclude template="../includes/floatplan_itinerary.cfm">
+                            <template v-if="!showRouteItinerary">
+                                <p class="small text-muted mb-3">Review the route waypoints attached to this activated route.</p>
+                                <div class="fpw-manifest fpw-manifest--waypoints">
+                                    <div class="fpw-manifest__summary">
+                                        <div class="fpw-manifest__summaryhead">
+                                            <h3 class="h6 mb-0">In Route ({{ fp.WAYPOINTS.length }})</h3>
+                                            <button
+                                                type="button"
+                                                class="btn btn-outline-secondary btn-sm d-md-none"
+                                                @click="mobileWaypointsSummaryOpen = !mobileWaypointsSummaryOpen"
+                                                :aria-expanded="mobileWaypointsSummaryOpen ? 'true' : 'false'">
+                                                {{ mobileWaypointsSummaryOpen ? 'Hide' : 'Show' }}
+                                            </button>
+                                        </div>
+                                        <div class="fpw-manifest__summarybody" :class="{ 'is-collapsed-mobile': !mobileWaypointsSummaryOpen }">
+                                            <ul v-if="selectedWaypointDetails.length" class="fpw-manifest__selectedlist">
+                                                <li v-for="item in selectedWaypointDetails" :key="'sel-waypoint-'+item.id">
+                                                    <span class="me-2">{{ item.position }}</span>{{ item.label }}
+                                                </li>
+                                            </ul>
+                                            <p v-else class="small text-muted mb-0 mt-2">No waypoints selected.</p>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                            <div v-if="showPlannedDelays" class="mt-3">
-                                <h3 class="h6">Planned delay after arrival</h3>
-                                <fieldset v-for="stop in plannedDelayRows" :key="stop.legOrder" class="border rounded p-3 mb-2" :disabled="isSaving">
-                                    <legend class="float-none w-auto h6 mb-2">Leg {{ stop.legOrder }} · {{ stop.endName }}</legend>
-                                    <div class="row gx-2">
-                                        <label v-for="unit in ['days', 'hours', 'minutes']" :key="unit" class="col">
-                                            <span class="small text-capitalize">{{ unit }}</span>
-                                            <input type="text" inputmode="numeric" class="form-control form-control-sm" :value="stop[unit]"
-                                                   :aria-label="'Leg ' + stop.legOrder + ' delay ' + unit"
-                                                   @input="editPlannedDelay(stop, unit, $event.target.value)">
-                                        </label>
-                                    </div>
-                                    <div v-if="scheduleByLeg[stop.legOrder] && scheduleByLeg[stop.nextLegOrder]" class="small mt-2">
-                                        <div v-if="scheduleByLeg[stop.legOrder].arrival">Arrival: {{ scheduleByLeg[stop.legOrder].arrival }}</div>
-                                        <div v-if="scheduleByLeg[stop.nextLegOrder].departure">Next departure: {{ scheduleByLeg[stop.nextLegOrder].departure }}</div>
-                                    </div>
-                                </fieldset>
-                                <p v-if="plannedDelayError || scheduleError" class="small text-danger mb-0" role="alert">{{ plannedDelayError || scheduleError }}</p>
-                                <p v-else-if="routeReturnSuggestion.isLoading" class="small mb-0" role="status">Updating route times…</p>
-                                <p v-else-if="suggestedReturnLabel" class="small mb-0"><strong>Suggested return:</strong> {{ suggestedReturnLabel }}</p>
-                            </div>
+                            </template>
                         </section>
 
                         <!-- Step 6 -->
@@ -1597,7 +1580,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/maps/leaflet-noaa-waypoint-map.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js?v=20260526-cache-bump"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261205-planned-leg-delays"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-leg-notes"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/utils.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/state.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/alerts.js?v=20260526-cache-bump"></script>

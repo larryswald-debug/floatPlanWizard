@@ -8,6 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <cfinclude template="../includes/header_styles.cfm">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-itinerary.css?v=20261207-itinerary">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wizard.css?v=20260526-cache-bump">
 </head>
 <body class="wizard-body">
@@ -360,42 +361,25 @@
                     </button>
                 </div>
 
-                <h3 class="h6">Waypoints</h3>
-                <p class="small text-muted">Tap to include; order is preserved.</p>
-                <div class="list-group mb-3">
-                    <button
-                        v-for="w in waypoints"
-                        :key="'w-'+w.WAYPOINTID"
-                        type="button"
-                        class="list-group-item list-group-item-action list-group-button"
-                        @click="toggleWaypoint(w)">
-                        <span>{{ w.WAYPOINTNAME }}</span>
-                        <span class="badge" :class="isWaypointSelected(w.WAYPOINTID) ? 'bg-success' : 'bg-secondary'">
-                            {{ isWaypointSelected(w.WAYPOINTID) ? 'In Route' : 'Tap to add' }}
-                        </span>
-                    </button>
-                </div>
-                <div v-if="showPlannedDelays" class="mt-3">
-                    <h3 class="h6">Planned delay after arrival</h3>
-                    <fieldset v-for="stop in plannedDelayRows" :key="stop.legOrder" class="border rounded p-3 mb-2" :disabled="isSaving">
-                        <legend class="float-none w-auto h6 mb-2">Leg {{ stop.legOrder }} · {{ stop.endName }}</legend>
-                        <div class="row gx-2">
-                            <label v-for="unit in ['days', 'hours', 'minutes']" :key="unit" class="col">
-                                <span class="small text-capitalize">{{ unit }}</span>
-                                <input type="text" inputmode="numeric" class="form-control form-control-sm" :value="stop[unit]"
-                                       :aria-label="'Leg ' + stop.legOrder + ' delay ' + unit"
-                                       @input="editPlannedDelay(stop, unit, $event.target.value)">
-                            </label>
-                        </div>
-                        <div v-if="scheduleByLeg[stop.legOrder] && scheduleByLeg[stop.nextLegOrder]" class="small mt-2">
-                            <div v-if="scheduleByLeg[stop.legOrder].arrival">Arrival: {{ scheduleByLeg[stop.legOrder].arrival }}</div>
-                            <div v-if="scheduleByLeg[stop.nextLegOrder].departure">Next departure: {{ scheduleByLeg[stop.nextLegOrder].departure }}</div>
-                        </div>
-                    </fieldset>
-                    <p v-if="plannedDelayError || scheduleError" class="small text-danger mb-0" role="alert">{{ plannedDelayError || scheduleError }}</p>
-                    <p v-else-if="routeReturnSuggestion.isLoading" class="small mb-0" role="status">Updating route times…</p>
-                    <p v-else-if="suggestedReturnLabel" class="small mb-0"><strong>Suggested return:</strong> {{ suggestedReturnLabel }}</p>
-                </div>
+                <cfinclude template="../includes/floatplan_itinerary.cfm">
+                <component :is="showRouteItinerary ? 'details' : 'div'" :class="{ 'mt-3': showRouteItinerary }">
+                    <summary v-if="showRouteItinerary" class="small">Manage waypoint selections</summary>
+                    <h3 v-else class="h6">Waypoints</h3>
+                    <p class="small text-muted">Tap to include; order is preserved.</p>
+                    <div class="list-group mb-3">
+                        <button
+                            v-for="w in waypoints"
+                            :key="'w-'+w.WAYPOINTID"
+                            type="button"
+                            class="list-group-item list-group-item-action list-group-button"
+                            @click="toggleWaypoint(w)">
+                            <span>{{ w.WAYPOINTNAME }}</span>
+                            <span class="badge" :class="isWaypointSelected(w.WAYPOINTID) ? 'bg-success' : 'bg-secondary'">
+                                {{ isWaypointSelected(w.WAYPOINTID) ? 'In Route' : 'Tap to add' }}
+                            </span>
+                        </button>
+                    </div>
+                </component>
             </section>
 
             <!-- Step 7 -->
@@ -470,7 +454,7 @@
 
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261205-planned-leg-delays"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-leg-notes"></script>
 
 </body>
 </html>
