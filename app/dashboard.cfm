@@ -27,7 +27,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/dashboard-console.css?v=20261128-layout-pilots">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/help-tour.css?v=20260526-cache-bump">
-    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz01">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz02-fade">
 </head>
 <body class="dashboard-body" data-fpw-page="dashboard" data-fpw-layout="workspace" data-auth-wait-for-continue="<cfoutput>#request.fpwAuthWaitForContinue ? 'true' : 'false'#</cfoutput>" data-auth-overview="<cfoutput>#request.fpwAuthOverview ? 'true' : 'false'#</cfoutput>" data-auth-handoff="<cfoutput>#encodeForHTMLAttribute(serializeJSON(request.fpwAuthHandoff))#</cfoutput>" data-auth-created="<cfoutput>#len(request.fpwAuthCreatedEmail) ? 'true' : 'false'#</cfoutput>" data-recovery-intent="<cfoutput>#encodeForHtmlAttribute(serializeJSON(fpwRecoveryIntent))#</cfoutput>" data-recovery-login-url="<cfoutput>#encodeForHtmlAttribute(fpwRecoveryLoginUrl)#</cfoutput>">
 
@@ -838,7 +838,8 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                             <span class="wiz-step-track" aria-hidden="true"></span>
                         </div>
                     </div>
-                    <div class="wiz-body" :key="step">
+                    <transition name="wiz-fade" :css="!!stepMotion" @before-leave="$event.inert = true" @after-enter="stepMotion = 0">
+                    <div class="wiz-body" :key="step" :inert="!!stepMotion">
                         <div class="wiz-body-inner" :class="{ 'is-compact': step <= 3 }">
                             <div v-if="statusMessage" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
                                 {{ statusMessage.message }}
@@ -1369,8 +1370,9 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                             </section>
                         </div>
                     </div>
+                    </transition>
                     <footer class="wiz-footer wizard-nav" :class="{ 'has-three-actions': fp.FLOATPLAN.FLOATPLANID && step < totalSteps }">
-                        <button type="button" class="wiz-btn wiz-footer-start" :disabled="step === 1 || isSaving" @click="clearStatus(); prevStep()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>Back</button>
+                        <button type="button" class="wiz-btn wiz-footer-start" :disabled="step === 1 || isSaving" @click="clearStatus(); prevStep($event)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>Back</button>
                         <button type="button" class="wiz-btn is-secondary wiz-footer-middle" v-if="fp.FLOATPLAN.FLOATPLANID && step < totalSteps" :disabled="isSaving" @click="submitPlan">{{ isSaving ? 'Saving…' : 'Save Float Plan' }}</button>
                         <span v-else class="wiz-footer-count">Step {{ step }} of {{ totalSteps }}</span>
                         <button type="button" class="wiz-btn is-primary wiz-footer-end" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">{{ nextButtonLabel }}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
@@ -1583,7 +1585,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/maps/leaflet-noaa-waypoint-map.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js?v=20260526-cache-bump"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-itinerary-utc"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-wiz02"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/utils.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/state.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/alerts.js?v=20260526-cache-bump"></script>

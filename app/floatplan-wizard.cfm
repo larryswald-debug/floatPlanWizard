@@ -10,7 +10,7 @@
     <cfinclude template="../includes/header_styles.cfm">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-itinerary.css?v=20261207-itinerary">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wizard.css?v=20260526-cache-bump">
-    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz01">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz02-fade">
 </head>
 <body class="wizard-body fpw-wiz-reference">
 <main class="wiz-overlay">
@@ -38,7 +38,8 @@
                         <span class="wiz-step-track" aria-hidden="true"></span>
                     </div>
                 </div>
-                <div class="wiz-body" :key="step">
+                <transition name="wiz-fade" :css="!!stepMotion" @before-leave="$event.inert = true" @after-enter="stepMotion = 0">
+                <div class="wiz-body" :key="step" :inert="!!stepMotion">
                     <div class="wiz-body-inner" :class="{ 'is-compact': step <= 3 }">
                         <div v-if="statusMessage" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
                             {{ statusMessage.message }}
@@ -427,6 +428,7 @@
                         </section>
                     </div>
                 </div>
+                </transition>
                 <footer class="wiz-footer wizard-nav">
                     <button type="button" class="wiz-btn wiz-footer-start" :disabled="step === 1 || isSaving" @click="prevStep"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>Back</button>
                     <span class="wiz-footer-count">Step {{ step }} of {{ totalSteps }}</span>
@@ -441,7 +443,7 @@
 
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-itinerary-utc"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-wiz02"></script>
 
 </body>
 </html>

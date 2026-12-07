@@ -1030,6 +1030,7 @@
 
 
         step: initialStep,
+        stepMotion: 0,
         totalSteps: totalSteps,
         isLoading: true,
         isSaving: false,
@@ -1835,8 +1836,16 @@
         return state.pending;
       },
 
-      nextStep: async function () {
-        if (this.isSaving || this.checkoutBusy || this.basicReviewSending || this.basicReviewLoading) return;
+      moveOneStep: function (direction) {
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+          this.stepMotion = direction;
+        }
+        this.step += direction;
+      },
+
+      nextStep: async function (event) {
+        if (event && event.detail > 1) return;
+        if (this.stepMotion || this.isSaving || this.checkoutBusy || this.basicReviewSending || this.basicReviewLoading) return;
         if (this.step >= this.totalSteps) {
           return;
         }
@@ -1856,14 +1865,15 @@
             this.isSaving = false;
           }
         }
-        this.step += 1;
+        this.moveOneStep(1);
         this.clearStatus();
         if (saveDelaysForPreview) this.loadPdfPreview();
       },
 
-      prevStep: function () {
-        if (this.step > 1) {
-          this.step -= 1;
+      prevStep: function (event) {
+        if (event && event.detail > 1) return;
+        if (this.step > 1 && !this.stepMotion && !this.isSaving) {
+          this.moveOneStep(-1);
           this.clearStatus();
         }
       },
