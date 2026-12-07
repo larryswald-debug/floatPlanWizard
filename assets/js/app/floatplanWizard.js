@@ -709,6 +709,15 @@
     });
   }
 
+  var itineraryUtcFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC", month: "short", day: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short"
+  });
+
+  function formatItineraryUtc(instant) {
+    return instant ? itineraryUtcFormatter.format(instant) : "";
+  }
+
   var FLOATPLAN_VALIDATION_RULES = {
     NAME: {
       presence: {
@@ -1077,6 +1086,7 @@
         plannedDelayEdited: false,
         scheduleByLeg: {},
         suggestedReturnLabel: "",
+        suggestedReturnUtcLabel: "",
         scheduleError: "",
         preciseRouteClocks: {},
         routeReturnSuggestion: {
@@ -1105,12 +1115,17 @@
         return this.routeDefaults.LEGS.map(function (leg, index) {
           var stop = this.plannedDelayRows[index];
           var schedule = this.scheduleByLeg[leg.legOrder] || {};
+          var departure = utcInstant(schedule.departureUtc);
+          var arrival = utcInstant(schedule.arrivalUtc);
+          var planned = stop && !stop.error && stop.departureMinuteUtc != null && schedule.arrivalUtc
+            ? new Date(stop.departureMinuteUtc * 60000) : null;
+          var nextLeg = stop && stop.hasOvernightWait && this.scheduleByLeg[stop.nextLegOrder];
           return {
             leg: leg, stop: stop, note: this.legNotes[leg.routeInstanceLegId],
-            originDeparture: display(utcInstant(schedule.departureUtc)),
-            arrival: display(utcInstant(schedule.arrivalUtc)),
-            plannedDeparture: display(stop && !stop.error && stop.departureMinuteUtc != null
-              && schedule.arrivalUtc ? new Date(stop.departureMinuteUtc * 60000) : null)
+            originDeparture: display(departure), originDepartureUtcLabel: formatItineraryUtc(departure),
+            arrival: display(arrival), arrivalUtcLabel: formatItineraryUtc(arrival),
+            plannedDeparture: display(planned), plannedDepartureUtcLabel: formatItineraryUtc(planned),
+            overnightDepartureUtcLabel: nextLeg ? formatItineraryUtc(utcInstant(nextLeg.departureUtc)) : ""
           };
         }, this);
       },
@@ -1556,6 +1571,9 @@
       },
 
       handleDepartureTimingChanged: function (field) {
+        if (field === "DEPARTURE_TIMEZONE") {
+          this.fp.FLOATPLAN.RETURN_TIMEZONE = this.fp.FLOATPLAN.DEPARTURE_TIMEZONE;
+        }
         this.preciseRouteClocks.DEPARTURE = null;
         this.clearFieldError(field);
         this.$nextTick(this.requestRouteReturnSuggestion);
@@ -1687,6 +1705,7 @@
         var leg = this.scheduleByLeg[row.legOrder];
         updatePlannedStay(row, leg && leg.arrivalUtc, this.fp.FLOATPLAN.DEPARTURE_TIMEZONE);
         this.suggestedReturnLabel = "";
+        this.suggestedReturnUtcLabel = "";
         if (!row.error) return this.requestRouteReturnSuggestion();
       },
 
@@ -1715,6 +1734,7 @@
         state.pending = null;
         state.isLoading = false;
         this.suggestedReturnLabel = "";
+        this.suggestedReturnUtcLabel = "";
         this.scheduleError = "";
         if (this.isLoading || !this.isFromRoutePlan() || String(plan.STATUS).toUpperCase() === "ACTIVE") {
           this.scheduleByLeg = {};
@@ -1776,6 +1796,7 @@
             }
             self.suggestedReturnLabel = formatPlannedTime(data.SUGGESTED_RETURN_TIME_UTC, suggestedTimezone)
               || suggestedReturnTime.replace("T", " ") + " " + suggestedTimezone;
+            self.suggestedReturnUtcLabel = formatItineraryUtc(utcInstant(data.SUGGESTED_RETURN_TIME_UTC));
             if (keepReturn || retainRouteReturn(plan, state)) {
               return true;
             }

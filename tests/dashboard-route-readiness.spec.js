@@ -442,11 +442,19 @@ test("opens Create Route with complete required setup and zero passengers", asyn
   await expect(wizard.getByRole("heading", { name: /Step 2/ })).toBeVisible();
   const departureAt = new Date(tomorrow);
   departureAt.setHours(8, 0, 0, 0);
-  const returnAt = new Date(departureAt.getTime() + (4 * 60 * 60 * 1000));
+  const returnField = wizard.locator('input[name="RETURN_TIME"]');
   await wizard.locator('input[name="DEPARTURE_TIME"]').fill(formatLocalDateTime(departureAt));
-  await wizard.locator('select[name="DEPARTURE_TIMEZONE"]').selectOption("US/Eastern");
-  await wizard.locator('input[name="RETURN_TIME"]').fill(formatLocalDateTime(returnAt));
-  await wizard.locator('select[name="RETURN_TIMEZONE"]').selectOption("US/Eastern");
+  const departureZone = wizard.locator('#departureTimezone');
+  const returnZone = wizard.locator('#returnTimezone');
+  await expect(returnZone).toBeHidden();
+  await expect(returnZone).toBeEnabled();
+  for (const zone of ["US/Eastern", "US/Central", "US/Pacific", "US/Eastern"]) {
+    await departureZone.selectOption(zone);
+    await expect(returnZone).toHaveValue(zone);
+  }
+  await expect(returnField).toBeHidden();
+  await expect(returnField).toBeEnabled();
+  await expect(returnField).not.toHaveValue("");
   await wizard.getByRole("button", { name: /Next/ }).first().click();
   await expect(wizard.getByRole("heading", { name: /Step 3/ })).toBeVisible();
   await wizard.locator('select[name="RESCUE_AUTHORITY_SELECTION"]').selectOption("-1");
@@ -458,6 +466,10 @@ test("opens Create Route with complete required setup and zero passengers", asyn
   await wizard.getByText("Readiness Shore Contact", { exact: true }).click();
   await wizard.getByRole("button", { name: /Next/ }).first().click();
   await expect(wizard.getByRole("heading", { name: /Step 5/ })).toBeVisible();
+  await expect(returnField).toHaveCount(0);
+  const arrival = wizard.locator('output[aria-labelledby="wizardArrivalLabel"]');
+  await expect(arrival).toContainText(/\d{1,2}:\d{2}/);
+  await expect(arrival).toHaveJSProperty("isContentEditable", false);
   await wizard.getByRole("button", { name: "Close" }).click();
   await expect(wizard).toBeHidden();
 
@@ -495,8 +507,10 @@ test("opens Create Route with complete required setup and zero passengers", asyn
   await expect(wizard.getByRole("heading", { name: /Step 2/ })).toBeVisible();
   await wizard.locator('input[name="DEPARTURE_TIME"]').fill(formatLocalDateTime(departureAt));
   await wizard.locator('select[name="DEPARTURE_TIMEZONE"]').selectOption("US/Eastern");
-  await wizard.locator('input[name="RETURN_TIME"]').fill(formatLocalDateTime(returnAt));
-  await wizard.locator('select[name="RETURN_TIMEZONE"]').selectOption("US/Eastern");
+  await expect(returnZone).toBeHidden();
+  await expect(returnZone).toHaveValue("US/Eastern");
+  await expect(returnField).toBeHidden();
+  await expect(returnField).not.toHaveValue("");
   await wizard.getByRole("button", { name: /Next/ }).first().click();
   await expect(wizard.getByRole("heading", { name: /Step 3/ })).toBeVisible();
   await wizard.locator('select[name="RESCUE_AUTHORITY_SELECTION"]').selectOption("-1");

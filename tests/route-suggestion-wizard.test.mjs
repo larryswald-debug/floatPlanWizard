@@ -151,6 +151,30 @@ test("automatic suggestions respect a different configured return zone on succes
   assert.equal(saved.RETURN_TIME, "2026-12-07T09:00:36");
 });
 
+test("a Step 2 departure zone edit synchronizes a saved return zone before the preview completes", async () => {
+  let finishPreview;
+  const app = wizard({legs: 2, plan: {
+    RETURN_TIME: "2026-12-18 19:16:00", RETURN_TIME_UTC: "2026-12-19 00:16:00"
+  }, suggest: () => new Promise(resolve => { finishPreview = resolve; })});
+  for (const [zone, previewUtc, expectedUtc] of [
+    ["US/Central", "2026-12-07T16:00:00Z", "2026-12-19T01:16:00.000Z"],
+    ["US/Pacific", "2026-12-07T18:00:00Z", "2026-12-19T03:16:00.000Z"],
+    ["US/Eastern", "2026-12-07T15:00:00Z", "2026-12-19T00:16:00.000Z"]
+  ]) {
+    app.fp.FLOATPLAN.DEPARTURE_TIMEZONE = zone;
+    app.handleDepartureTimingChanged("DEPARTURE_TIMEZONE");
+    assert.equal(app.fp.FLOATPLAN.RETURN_TIMEZONE, zone);
+    await Promise.resolve();
+    const pending = app.routeReturnSuggestion.pending;
+    finishPreview({...suggestion("2026-12-07 10:00:00", previewUtc), SUGGESTED_RETURN_TIMEZONE: zone});
+    await pending;
+    const saved = app.buildSavePayload().FLOATPLAN;
+    assert.equal(saved.RETURN_TIMEZONE, zone);
+    assert.equal(app.fp.FLOATPLAN.RETURN_TIME, "2026-12-18T19:16");
+    assert.equal(saved.RETURN_TIME_UTC, expectedUtc);
+  }
+});
+
 test("an unlinked plan continues through the existing minute-based path without requesting a projection", async () => {
   let calls = 0;
   const app = wizard({plan: {ROUTE_INSTANCE_ID: 0, RETURN_TIME: "2026-12-07 11:00:00"},
@@ -250,11 +274,13 @@ test("a skipped local departure stays invalid until corrected", async () => {
   const row = app.plannedDelayRows[0];
   await app.editPlannedDeparture(row, "departureTime", "02:30");
   assert.ok(row.error);
+  assert.equal(app.itineraryLegs[0].plannedDepartureUtcLabel, "");
   assert.equal(row.departureTime, "02:30");
   assert.equal(app.validateStep(5), false);
   await app.editPlannedDeparture(row, "departureTime", "03:30");
   assert.equal(minutesAfter(app), 60);
   assert.equal(row.error, "");
+  assert.equal(app.itineraryLegs[0].plannedDepartureUtcLabel, "Mar 14, 07:30 UTC");
 });
 
 test("the selected same minute retains its known second occurrence on the autumn change", async () => {
@@ -330,10 +356,14 @@ test("an untouched downstream departure moves with its saved delay after upstrea
     suggest: async payload => threeLegReply(payload)});
   const [upstream, downstream] = app.plannedDelayRows;
   assert.equal(downstream.departureTime, "11:45");
+  assert.equal(app.itineraryLegs[1].plannedDepartureUtcLabel, "Dec 7, 16:45 UTC");
   await app.editPlannedDeparture(upstream, "departureTime", "10:30");
   assert.equal(downstream.departureTime, "12:15");
   assert.equal(minutesAfter(app, 2), 45);
   assert.match(app.suggestedReturnLabel, /1:15 PM/);
+  assert.equal(app.itineraryLegs[1].arrivalUtcLabel, "Dec 7, 16:30 UTC");
+  assert.equal(app.itineraryLegs[1].plannedDepartureUtcLabel, "Dec 7, 17:15 UTC");
+  assert.equal(app.suggestedReturnUtcLabel, "Dec 7, 18:15 UTC");
 });
 
 test("automatic overnight timing does not become additional stored stay", async () => {
@@ -342,6 +372,9 @@ test("automatic overnight timing does not become additional stored stay", async 
     ["2026-12-07T13:00:36Z", "2026-12-08T13:00:36Z"])});
   assert.equal(departureDisplay(app.plannedDelayRows[0]), "2026-12-07T14:30");
   assert.equal(app.plannedDelayRows[0].hasOvernightWait, true);
+  assert.equal(app.itineraryLegs[0].plannedDepartureUtcLabel, "Dec 7, 19:30 UTC");
+  assert.equal(app.itineraryLegs[0].overnightDepartureUtcLabel, "Dec 8, 13:00 UTC");
+  assert.equal(app.itineraryLegs[1].originDepartureUtcLabel, "Dec 8, 13:00 UTC");
   assert.equal(minutesAfter(app), 0);
   assert.match(app.suggestedReturnLabel, /9:30 AM EST/);
 });
@@ -374,6 +407,10 @@ test("a saved one-hour stay spanning two displayed 01:30s retains the later occu
   await app.editPlannedDeparture(row, "departureTime", "01:30");
   assert.equal(minutesAfter(app), 60);
   assert.equal(row.error, "");
+  assert.match(app.itineraryLegs[0].arrival, /1:30 AM EDT/);
+  assert.match(app.itineraryLegs[0].plannedDeparture, /1:30 AM EST/);
+  assert.equal(app.itineraryLegs[0].arrivalUtcLabel, "Nov 7, 05:30 UTC");
+  assert.equal(app.itineraryLegs[0].plannedDepartureUtcLabel, "Nov 7, 06:30 UTC");
 });
 
 test("Review and Back keep a downstream departure explicitly chosen in this editing session", async () => {
@@ -409,13 +446,15 @@ test("collapsed itinerary shows server times and expands an invalid intermediate
   assert.equal(app.expandedItineraryLegs[1], true);
 });
 
-test("single-leg draft can display its final projection alongside a separate captain return", async () => {
+test("single-leg draft displays the next UTC date at midnight independently of the captain return", async () => {
   const manual = "2026-12-11 20:00:00";
   const app = wizard({legs: 1, plan: {RETURN_TIME: manual, RETURN_TIME_UTC: "2026-12-12 01:00:00"},
-    suggest: async () => routePreview(["2026-12-07T15:00:36Z"])});
+    suggest: async () => routePreview(["2026-12-08T00:00:36Z"])});
   await app.requestRouteReturnSuggestion();
   assert.equal(app.itineraryLegs.length, 1);
-  assert.match(app.itineraryLegs[0].arrival, /10:00 AM EST/);
+  assert.match(app.itineraryLegs[0].arrival, /Dec 7, 7:00 PM EST/);
+  assert.equal(app.itineraryLegs[0].arrivalUtcLabel, "Dec 8, 00:00 UTC");
+  assert.equal(app.suggestedReturnUtcLabel, "Dec 8, 00:00 UTC");
   assert.equal(app.itineraryLegs[0].stop, undefined);
   assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME, manual);
 });

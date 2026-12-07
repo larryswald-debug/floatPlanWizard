@@ -1,3 +1,5 @@
+<p v-if="fp.FLOATPLAN.DEPARTURE_TIMEZONE" class="mb-1"><strong>Trip time zone · {{ fp.FLOATPLAN.DEPARTURE_TIMEZONE }}</strong></p>
+<p class="small mb-3">All itinerary times use your departure time zone. UTC times are provided for reference.</p>
 <div class="fpw-itinerary" v-if="showRouteItinerary">
     <h3 class="h6 mb-2">In Route ({{ itineraryLegs.length }})</h3>
     <ol class="fpw-itinerary__list">
@@ -19,10 +21,16 @@
                 </span>
                 <span class="fpw-itinerary__route">{{ entry.leg.startName }} → {{ entry.leg.endName }}</span>
                 <span class="fpw-itinerary__times">
-                    <span><small>Depart origin</small>{{ entry.originDeparture }}</span>
-                    <span><small>Projected arrival</small>{{ entry.arrival }}</span>
+                    <span><small>Depart origin</small>{{ entry.originDeparture }}
+                        <small v-if="entry.originDepartureUtcLabel">{{ entry.originDepartureUtcLabel }}</small>
+                    </span>
+                    <span><small>Projected arrival</small>{{ entry.arrival }}
+                        <small v-if="entry.arrivalUtcLabel">{{ entry.arrivalUtcLabel }}</small>
+                    </span>
                     <template v-if="entry.stop">
-                        <span><small>Planned departure from stop</small>{{ entry.plannedDeparture }}</span>
+                        <span><small>Planned departure from stop</small>{{ entry.plannedDeparture }}
+                            <small v-if="entry.plannedDepartureUtcLabel">{{ entry.plannedDepartureUtcLabel }}</small>
+                        </span>
                         <span><small>Planned stay</small>{{ entry.stop.error || !scheduleByLeg[entry.leg.legOrder]?.arrival ? '—' : formatStayLength(entry.stop.delayMinutes, true) }}</span>
                     </template>
                 </span>
@@ -51,6 +59,7 @@
                     <p class="small mt-2 mb-0"><strong>Calculated Length of Stay</strong> · {{ entry.stop.error || !scheduleByLeg[entry.leg.legOrder]?.arrival ? '—' : formatStayLength(entry.stop.delayMinutes) }}</p>
                     <p class="small mt-1 mb-0" v-if="!entry.stop.error && entry.stop.hasOvernightWait && scheduleByLeg[entry.stop.nextLegOrder]?.departure">
                         Next departure after overnight wait · {{ scheduleByLeg[entry.stop.nextLegOrder].departure }}
+                        <small v-if="entry.overnightDepartureUtcLabel" class="d-block opacity-75">{{ entry.overnightDepartureUtcLabel }}</small>
                     </p>
                 </fieldset>
                 <div v-if="entry.note" :class="{ 'border-top pt-2 mt-2': entry.stop }">
@@ -67,8 +76,15 @@
             </div>
         </li>
     </ol>
+</div>
+<div class="mb-3">
     <p v-if="scheduleError" class="small text-danger mb-1" role="alert">{{ scheduleError }}</p>
     <p v-else-if="routeReturnSuggestion.isLoading" class="small mb-1" role="status">Updating route times…</p>
-    <p v-else-if="suggestedReturnLabel && !plannedDelayError" class="mb-1"><strong>Estimated Arrival at Final Destination:</strong> {{ suggestedReturnLabel }}</p>
-    <p v-if="fp.FLOATPLAN.DEPARTURE_TIMEZONE" class="small mb-0">All times shown in {{ fp.FLOATPLAN.DEPARTURE_TIMEZONE }}.</p>
+    <p v-else class="d-flex flex-wrap align-items-baseline column-gap-1 mb-1">
+        <strong id="wizardArrivalLabel">Estimated Arrival at Final Destination:</strong>
+        <span>
+            <output class="d-block" aria-labelledby="wizardArrivalLabel">{{ plannedDelayError || !suggestedReturnLabel ? 'Unavailable' : suggestedReturnLabel }}</output>
+            <small v-if="suggestedReturnUtcLabel && !plannedDelayError" class="d-block opacity-75">{{ suggestedReturnUtcLabel }}</small>
+        </span>
+    </p>
 </div>

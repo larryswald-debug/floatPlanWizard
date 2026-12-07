@@ -919,7 +919,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                         <!-- Step 2 -->
                         <section v-if="step === 2">
                             <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 2 – Times & Route</h2>
+                                <h2 class="h5 mb-0">Step 2 – Trip Departure</h2>
                                 <button type="button" class="btn btn-primary btn-sm" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
                                     {{ nextButtonLabel }}
                                 </button>
@@ -994,22 +994,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 
                             </div>
 
-                            <div class="mb-3">
-                                <label class="form-label">Return Date & Time *</label>
-                                <input
-                                    type="datetime-local"
-                                    name="RETURN_TIME"
-                                    class="form-control"
-                                    v-model="fp.FLOATPLAN.RETURN_TIME"
-                                    :class="{ 'is-invalid': hasError('RETURN_TIME') }"
-                                    :aria-invalid="hasError('RETURN_TIME') ? 'true' : 'false'"
-                                    @input="handleReturnTimeInput()"
-                                    />
-                                    <div class="invalid-feedback" v-if="hasError('RETURN_TIME')">{{ getError('RETURN_TIME') }}</div>
-
-                            </div>
-
-                            <div class="mb-3">
+                            <div class="mb-3" hidden>
                                 <label class="form-label">Return Time Zone *</label>
                                 <select
                                     id="returnTimezone"
@@ -1026,6 +1011,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                                 </select>
                                 <div class="invalid-feedback" v-if="hasError('RETURN_TIMEZONE')">{{ getError('RETURN_TIMEZONE') }}</div>
                             </div>
+                            <p class="small mb-0">Your expected return date and time will be finalized when you complete your trip itinerary in Step 5.</p>
                         </section>
 
                         <!-- Step 3 -->
@@ -1215,7 +1201,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                         <!-- Step 5 -->
                         <section v-if="step === 5">
                             <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 5 – Waypoints</h2>
+                                <h2 class="h5 mb-0">Step 5 – Trip Itinerary</h2>
                                 <button type="button" class="btn btn-primary btn-sm" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
                                     {{ nextButtonLabel }}
                                 </button>
@@ -1248,6 +1234,21 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                                 </div>
                             </template>
                         </section>
+
+                        <div v-if="step === 2" hidden>
+                            <label class="form-label" for="wizardExpectedReturn">Expected Return Date &amp; Time * <span v-if="fp.FLOATPLAN.RETURN_TIMEZONE">({{ fp.FLOATPLAN.RETURN_TIMEZONE }})</span></label>
+                            <input
+                                type="datetime-local"
+                                id="wizardExpectedReturn"
+                                name="RETURN_TIME"
+                                class="form-control"
+                                v-model="fp.FLOATPLAN.RETURN_TIME"
+                                :class="{ 'is-invalid': hasError('RETURN_TIME') }"
+                                :aria-invalid="hasError('RETURN_TIME') ? 'true' : 'false'"
+                                @input="handleReturnTimeInput()"
+                            />
+                            <div class="invalid-feedback" v-if="hasError('RETURN_TIME')">{{ getError('RETURN_TIME') }}</div>
+                        </div>
 
                         <!-- Step 6 -->
                         <section v-if="step === 6">
@@ -1580,7 +1581,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/maps/leaflet-noaa-waypoint-map.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js?v=20260526-cache-bump"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-leg-notes"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-itinerary-utc"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/utils.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/state.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/alerts.js?v=20260526-cache-bump"></script>
