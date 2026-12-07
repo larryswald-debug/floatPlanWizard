@@ -27,6 +27,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/dashboard-console.css?v=20261128-layout-pilots">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/help-tour.css?v=20260526-cache-bump">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz01">
 </head>
 <body class="dashboard-body" data-fpw-page="dashboard" data-fpw-layout="workspace" data-auth-wait-for-continue="<cfoutput>#request.fpwAuthWaitForContinue ? 'true' : 'false'#</cfoutput>" data-auth-overview="<cfoutput>#request.fpwAuthOverview ? 'true' : 'false'#</cfoutput>" data-auth-handoff="<cfoutput>#encodeForHTMLAttribute(serializeJSON(request.fpwAuthHandoff))#</cfoutput>" data-auth-created="<cfoutput>#len(request.fpwAuthCreatedEmail) ? 'true' : 'false'#</cfoutput>" data-recovery-intent="<cfoutput>#encodeForHtmlAttribute(serializeJSON(fpwRecoveryIntent))#</cfoutput>" data-recovery-login-url="<cfoutput>#encodeForHtmlAttribute(fpwRecoveryLoginUrl)#</cfoutput>">
 
@@ -811,569 +812,570 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
     </div>
 </div>
 
-<div class="modal fade" id="floatPlanWizardModal" tabindex="-1" aria-labelledby="floatPlanWizardLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
-        <div class="modal-content dashboard-card">
-            <div class="modal-header card-header">
-                <h5 class="modal-title card-title" id="floatPlanWizardLabel">Float Plan Wizard</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body card-body wizard-body">
-                <div id="wizardApp" class="wizard-container" data-init="manual" data-contact-step="4" data-total-steps="6">
-
-                    <div v-if="isLoading" class="text-center py-5">
-                        <div class="spinner-border text-primary" role="status"></div>
-                        <p class="mt-3 mb-0">Loading wizard…</p>
+<div class="modal fpw-wiz-reference" id="floatPlanWizardModal" tabindex="-1" aria-labelledby="floatPlanWizardLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog wiz-overlay">
+        <div class="modal-content wiz-dialog">
+            <header class="wiz-header">
+                <div class="wiz-brand-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.7 5.7-5.7 2.7 2.7-5.7z"/></svg></div>
+                <div>
+                    <h2 class="wiz-header-title mb-0" id="floatPlanWizardLabel">Float Plan Wizard</h2>
+                    <div class="wiz-header-sub">Plan your trip</div>
+                </div>
+                <button type="button" class="wiz-close btn-close" data-bs-dismiss="modal" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+            </header>
+            <div id="wizardApp" class="wiz-app" data-init="manual" data-contact-step="4" data-total-steps="6">
+                <div v-if="isLoading" class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="mt-3 mb-0">Loading wizard…</p>
+                </div>
+                <form v-else id="floatplanWizardForm" novalidate @submit.prevent>
+                    <div class="wiz-progress" role="list" aria-label="Step progress" :style="{ '--wiz-steps': totalSteps }">
+                        <div v-for="(label, index) in ['Basics', 'Trip Departure', 'People &amp; Safety', 'Passengers, Crew &amp; Contacts', 'Trip Itinerary', 'Review']" :key="label" role="listitem" class="wiz-step"
+                             :class="{ 'is-current': step === index + 1, 'is-complete': step > index + 1 }"
+                             :aria-current="step === index + 1 ? 'step' : null">
+                            <span class="wiz-step-number"><template v-if="step > index + 1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></template><template v-else>{{ index + 1 }}</template></span>
+                            <span class="wiz-step-label">{{ label }}</span>
+                            <span class="wiz-step-track" aria-hidden="true"></span>
+                        </div>
                     </div>
-
-                    <template v-else>
-                        <form id="floatplanWizardForm" novalidate @submit.prevent>
-                        <div v-if="statusMessage" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
-                            {{ statusMessage.message }}
-                        </div>
-
-                        <!-- Step 1 -->
-                        <section v-if="step === 1">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 1 – Basics</h2>
-                                <button type="button" class="btn-primary" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
-                                    {{ nextButtonLabel }}
-                                </button>
+                    <div class="wiz-body" :key="step">
+                        <div class="wiz-body-inner" :class="{ 'is-compact': step <= 3 }">
+                            <div v-if="statusMessage" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
+                                {{ statusMessage.message }}
                             </div>
+                            <!-- Step 1 -->
+                            <section v-if="step === 1" class="wiz-compact">
+                                <div class="wiz-intro"><h2 class="wiz-title"><span class="visually-hidden">Step 1 – </span>Basics</h2></div>
+                                <button type="button" class="wiz-btn is-primary visually-hidden-focusable" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">Continue to step {{ step + 1 }}</button>
 
-                            <fieldset v-if="memberNameRequired" class="mb-4" aria-describedby="wizardMemberNameHelp">
-                                <legend class="h6">Your name / Sender name</legend>
-                                <p id="wizardMemberNameHelp" class="small text-muted">Enter your first or last name so your contacts know who sent this float plan. It will be saved to your profile.</p>
-                                <div class="row">
-                                    <div class="col-sm-6 mb-2">
-                                        <label class="form-label" for="wizardMemberFirstName">First name</label>
-                                        <input id="wizardMemberFirstName" ref="memberFirstName" class="form-control" type="text" v-model="memberFirstName" maxlength="45" autocomplete="given-name" :disabled="isSaving" :aria-invalid="memberNameError ? 'true' : 'false'" @input="memberNameError = ''">
-                                    </div>
-                                    <div class="col-sm-6 mb-2">
-                                        <label class="form-label" for="wizardMemberLastName">Last name</label>
-                                        <input id="wizardMemberLastName" class="form-control" type="text" v-model="memberLastName" maxlength="45" autocomplete="family-name" :disabled="isSaving" :aria-invalid="memberNameError ? 'true' : 'false'" @input="memberNameError = ''">
-                                    </div>
-                                </div>
-                                <p v-if="memberNameError" class="text-danger small" role="alert">{{ memberNameError }}</p>
-                            </fieldset>
-                            <p v-else class="small mb-3"><strong>Sender:</strong> {{ memberDisplayName }}</p>
-
-                            <div class="mb-3">
-                                <label class="form-label">Float Plan Name *</label>
-                                <input
-                                    type="text"
-                                    name="NAME"
-                                    class="form-control"
-                                    v-model="fp.FLOATPLAN.NAME"
-                                    :class="{ 'is-invalid': hasError('NAME') }"
-                                    :aria-invalid="hasError('NAME') ? 'true' : 'false'"
-                                    @input="clearFieldError('NAME')" 
-                                    required
-                                    />
-                                    <div class="invalid-feedback" v-if="hasError('NAME')">{{ getError('NAME') }}</div>
-
-                                                    </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Vessel *</label>
-                               <select
-                                    name="VESSELID"
-                                    class="form-select"
-                                    v-model.number="fp.FLOATPLAN.VESSELID"
-                                    :class="{ 'is-invalid': hasError('VESSELID') }"
-                                    :aria-invalid="hasError('VESSELID') ? 'true' : 'false'"
-                                    @change="clearFieldError('VESSELID')"
-                                    >
-                                    <option :value="0">Select vessel</option>
-                                    <option v-for="v in vessels" :key="v.VESSELID" :value="v.VESSELID">
-                                        {{ v.VESSELNAME }} &mdash; {{ v.HOMEPORT || 'Unknown port' }}
-                                    </option>
-                                </select>
-                                <div class="invalid-feedback" v-if="hasError('VESSELID')">{{ getError('VESSELID') }}</div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Operator *</label>
-                                <select
-                                    name="OPERATORID"
-                                    class="form-select"
-                                    v-model.number="fp.FLOATPLAN.OPERATORID"
-                                    :class="{ 'is-invalid': hasError('OPERATORID') }"
-                                    :aria-invalid="hasError('OPERATORID') ? 'true' : 'false'"
-                                    @change="clearFieldError('OPERATORID')"
-                                    >
-                                    <option :value="0">Select operator</option>
-                                    <option v-for="o in operators" :key="o.OPERATORID" :value="o.OPERATORID">
-                                        {{ o.OPERATORNAME }}
-                                    </option>
-                                </select>
-                                <div class="invalid-feedback" v-if="hasError('OPERATORID')">{{ getError('OPERATORID') }}</div>
-                            </div>
-
-                            <div class="form-check mb-3">
-                                <input class="form-check-input" type="checkbox" id="operatorPfd" v-model="fp.FLOATPLAN.OPERATOR_HAS_PFD">
-                                <label class="form-check-label" for="operatorPfd">Operator has PFD</label>
-                            </div>
-                        </section>
-
-                        <!-- Step 2 -->
-                        <section v-if="step === 2">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 2 – Trip Departure</h2>
-                                <button type="button" class="btn btn-primary btn-sm" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
-                                    {{ nextButtonLabel }}
-                                </button>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Departing From *</label>
-                                <input
-                                    type="text"
-                                    id="departingFrom"
-                                    name="DEPARTING_FROM"
-                                    class="form-control"
-                                    v-model="fp.FLOATPLAN.DEPARTING_FROM"
-                                    :class="{ 'is-invalid': hasError('DEPARTING_FROM') }"
-                                    :aria-invalid="hasError('DEPARTING_FROM') ? 'true' : 'false'"
-                                    @input="clearFieldError('DEPARTING_FROM')"
-                                    required
-                                />
-                                <div class="invalid-feedback" v-if="hasError('DEPARTING_FROM')">{{ getError('DEPARTING_FROM') }}</div>
-                                </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Departure Date & Time *</label>
-                                <input
-                                    type="datetime-local"
-                                    name="DEPARTURE_TIME"
-                                    class="form-control"
-                                    v-model="fp.FLOATPLAN.DEPARTURE_TIME"
-                                    :class="{ 'is-invalid': hasError('DEPARTURE_TIME') }"
-                                    :aria-invalid="hasError('DEPARTURE_TIME') ? 'true' : 'false'"
-                                    :disabled="isScheduledDepartureReadOnly"
-                                    @input="handleDepartureTimingChanged('DEPARTURE_TIME')"
-                                    />
-                                <div class="invalid-feedback" v-if="hasError('DEPARTURE_TIME')">{{ getError('DEPARTURE_TIME') }}</div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Departure Time Zone *</label>
-                                <select
-                                    id="departureTimezone"
-                                    name="DEPARTURE_TIMEZONE"
-                                    class="form-select"
-                                    v-model="fp.FLOATPLAN.DEPARTURE_TIMEZONE"
-                                    :class="{ 'is-invalid': hasError('DEPARTURE_TIMEZONE') }"
-                                    :aria-invalid="hasError('DEPARTURE_TIMEZONE') ? 'true' : 'false'"
-                                    :disabled="isScheduledDepartureReadOnly"
-                                    @change="handleDepartureTimingChanged('DEPARTURE_TIMEZONE')"
-                                    required
-                                >
-                                    <option value="">Select time zone</option>
-                                    <option v-for="tz in timezones" :key="'dep-'+tz" :value="tz">{{ tz }}</option>
-                                </select>
-                                <div class="invalid-feedback" v-if="hasError('DEPARTURE_TIMEZONE')">{{ getError('DEPARTURE_TIMEZONE') }}</div>
-                                <div class="form-text" v-if="isScheduledDepartureReadOnly">Scheduled departure cannot be changed after the trip has started.</div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Returning To *</label>
-                                 <input
-                                    type="text"
-                                    id="returningTo"
-                                    name="RETURNING_TO"
-                                    class="form-control"
-                                    v-model="fp.FLOATPLAN.RETURNING_TO"
-                                    :class="{ 'is-invalid': hasError('RETURNING_TO') }"
-                                    :aria-invalid="hasError('RETURNING_TO') ? 'true' : 'false'"
-                                    @input="clearFieldError('RETURNING_TO')"
-                                    required
-                                />
-                                <div class="invalid-feedback" v-if="hasError('RETURNING_TO')">{{ getError('RETURNING_TO') }}</div>
-
-                            </div>
-
-                            <div class="mb-3" hidden>
-                                <label class="form-label">Return Time Zone *</label>
-                                <select
-                                    id="returnTimezone"
-                                    name="RETURN_TIMEZONE"
-                                    class="form-select"
-                                    v-model="fp.FLOATPLAN.RETURN_TIMEZONE"
-                                    :class="{ 'is-invalid': hasError('RETURN_TIMEZONE') }"
-                                    :aria-invalid="hasError('RETURN_TIMEZONE') ? 'true' : 'false'"
-                                    @change="handleReturnTimezoneInput()"
-                                    required
-                                >
-                                    <option value="">Select time zone</option>
-                                    <option v-for="tz in timezones" :key="'ret-'+tz" :value="tz">{{ tz }}</option>
-                                </select>
-                                <div class="invalid-feedback" v-if="hasError('RETURN_TIMEZONE')">{{ getError('RETURN_TIMEZONE') }}</div>
-                            </div>
-                            <p class="small mb-0">Your expected return date and time will be finalized when you complete your trip itinerary in Step 5.</p>
-                        </section>
-
-                        <!-- Step 3 -->
-                        <section v-if="step === 3">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 3 – People & Safety</h2>
-                                <button type="button" class="btn btn-primary btn-sm" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
-                                    {{ nextButtonLabel }}
-                                </button>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Email (while underway)</label>
-                                <input type="email" class="form-control" v-model="fp.FLOATPLAN.EMAIL">
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Rescue Authority *</label>
-                                <select
-                                    name="RESCUE_AUTHORITY_SELECTION"
-                                    class="form-select"
-                                    v-model.number="selectedRescueCenterId"
-                                    :class="{ 'is-invalid': hasError('RESCUE_AUTHORITY_SELECTION') }"
-                                    :aria-invalid="hasError('RESCUE_AUTHORITY_SELECTION') ? 'true' : 'false'"
-                                    @change="handleRescueCenterSelection($event)"
-                                    required
-                                >
-                                    <option :value="0">Select a rescue authority</option>
-                                    <option :value="NA_RESCUE_CENTER_ID">N/A - Call 911</option>
-                                    <option v-for="center in rescueCenters" :key="'resc-'+center.recId" :value="center.recId">
-                                        {{ formatRescueCenterLabel(center) }}
-                                    </option>
-                                </select>
-                                <div class="invalid-feedback" v-if="hasError('RESCUE_AUTHORITY_SELECTION')">
-                                    {{ getError('RESCUE_AUTHORITY_SELECTION') }}
-                                </div>
-                                <div class="form-text">
-                                    Selecting a rescue center populates the authority name and phone automatically.
-                                </div>
-                            </div>
-
-                            <div class="row mb-3">
-                                <div class="col-sm-6">
-                                    <label class="form-label">Food (days/person)</label>
-                                    <input type="text" class="form-control" v-model="fp.FLOATPLAN.FOOD_DAYS_PER_PERSON">
-                                </div>
-                                <div class="col-sm-6">
-                                    <label class="form-label">Water (days/person)</label>
-                                    <input type="text" class="form-control" v-model="fp.FLOATPLAN.WATER_DAYS_PER_PERSON">
-                                </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label">Notes</label>
-                                <textarea rows="2" class="form-control" v-model="fp.FLOATPLAN.NOTES"></textarea>
-                            </div>
-
-                        </section>
-
-                        <!-- Step 4 -->
-                        <section v-if="step === 4">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 4 – Passengers, Crew & Contacts</h2>
-                                <button type="button" class="btn btn-primary btn-sm" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
-                                    {{ nextButtonLabel }}
-                                </button>
-                            </div>
-                            <p class="small text-muted mb-3">Trip Manifest: choose who is aboard and who receives notifications.</p>
-                            <div class="fpw-manifest">
-                                <div class="fpw-manifest__summary">
-                                    <div class="fpw-manifest__summaryhead">
-                                        <h3 class="h6 mb-0">On This Trip</h3>
-                                        <button
-                                            type="button"
-                                            class="btn btn-outline-secondary btn-sm d-md-none"
-                                            @click="manifestSummaryOpen = !manifestSummaryOpen"
-                                            :aria-expanded="manifestSummaryOpen ? 'true' : 'false'">
-                                            {{ manifestSummaryOpen ? 'Hide' : 'Show' }}
-                                        </button>
-                                    </div>
-                                    <div class="fpw-manifest__summarybody" :class="{ 'is-collapsed-mobile': !manifestSummaryOpen }">
-                                        <div class="fpw-manifest__group">
-                                            <div class="fpw-manifest__grouphead">
-                                                <span>Selected Passengers</span>
-                                                <span>{{ fp.PASSENGERS.length }}</span>
-                                            </div>
-                                            <ul v-if="selectedPassengerDetails.length" class="fpw-manifest__selectedlist">
-                                                <li v-for="item in selectedPassengerDetails" :key="'sel-passenger-'+item.id">{{ item.label }}</li>
-                                            </ul>
-                                            <p v-else class="small text-muted mb-0 mt-2">No passengers selected.</p>
+                                <fieldset v-if="memberNameRequired" class="mb-4" aria-describedby="wizardMemberNameHelp">
+                                    <legend class="h6">Your name / Sender name</legend>
+                                    <p id="wizardMemberNameHelp" class="small text-muted">Enter your first or last name so your contacts know who sent this float plan. It will be saved to your profile.</p>
+                                    <div class="row">
+                                        <div class="col-sm-6 mb-2">
+                                            <label class="form-label wiz-label" for="wizardMemberFirstName">First name</label>
+                                            <input id="wizardMemberFirstName" ref="memberFirstName" class="wiz-control form-control" type="text" v-model="memberFirstName" maxlength="45" autocomplete="given-name" :disabled="isSaving" :aria-invalid="memberNameError ? 'true' : 'false'" @input="memberNameError = ''">
                                         </div>
-
-                                        <div class="fpw-manifest__group">
-                                            <div class="fpw-manifest__grouphead">
-                                                <span>Selected Contacts</span>
-                                                <span>{{ fp.CONTACTS.length }}</span>
-                                            </div>
-                                            <ul v-if="selectedContactDetails.length" class="fpw-manifest__selectedlist">
-                                                <li v-for="item in selectedContactDetails" :key="'sel-contact-'+item.id">{{ item.label }}</li>
-                                            </ul>
-                                            <p v-else class="small text-muted mb-0 mt-2">No contacts selected.</p>
+                                        <div class="col-sm-6 mb-2">
+                                            <label class="form-label wiz-label" for="wizardMemberLastName">Last name</label>
+                                            <input id="wizardMemberLastName" class="wiz-control form-control" type="text" v-model="memberLastName" maxlength="45" autocomplete="family-name" :disabled="isSaving" :aria-invalid="memberNameError ? 'true' : 'false'" @input="memberNameError = ''">
                                         </div>
                                     </div>
-                                </div>
+                                    <p v-if="memberNameError" class="text-danger small" role="alert">{{ memberNameError }}</p>
+                                </fieldset>
+                                <p v-else class="small mb-3"><strong>Sender:</strong> {{ memberDisplayName }}</p>
 
-                                <div class="fpw-manifest__available">
-                                    <h3 class="h6 mb-2">Available Items</h3>
-                                    <div class="fpw-manifest__tabs" role="tablist" aria-label="Trip manifest tabs">
-                                        <button
-                                            type="button"
-                                            class="fpw-manifest__tabbtn"
-                                            :class="{ 'is-active': manifestActiveTab === 'passengers' }"
-                                            role="tab"
-                                            :aria-selected="manifestActiveTab === 'passengers' ? 'true' : 'false'"
-                                            @click="manifestActiveTab = 'passengers'">
-                                            Passengers
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="fpw-manifest__tabbtn"
-                                            :class="{ 'is-active': manifestActiveTab === 'contacts' }"
-                                            role="tab"
-                                            :aria-selected="manifestActiveTab === 'contacts' ? 'true' : 'false'"
-                                            @click="manifestActiveTab = 'contacts'">
-                                            Contacts
-                                        </button>
-                                    </div>
-                                    <div class="invalid-feedback d-block mb-2" v-if="hasError('CONTACTS')">
-                                        {{ getError('CONTACTS') }}
-                                    </div>
+                                <div class="mb-3">
+                                    <label class="form-label wiz-label">Float Plan Name *</label>
+                                    <input
+                                        type="text"
+                                        name="NAME"
+                                        class="wiz-control form-control"
+                                        v-model="fp.FLOATPLAN.NAME"
+                                        :class="{ 'is-invalid': hasError('NAME') }"
+                                        :aria-invalid="hasError('NAME') ? 'true' : 'false'"
+                                        @input="clearFieldError('NAME')"
+                                        required
+                                        />
+                                        <div class="invalid-feedback" v-if="hasError('NAME')">{{ getError('NAME') }}</div>
 
-                                    <div v-if="manifestActiveTab === 'passengers'" class="fpw-manifest__tabpane" role="tabpanel" aria-label="Passengers list">
-                                        <input
-                                            type="search"
-                                            class="form-control form-control-sm mb-2"
-                                            v-model.trim="passengerSearchQuery"
-                                            placeholder="Search passengers..."
-                                            aria-label="Search passengers">
-                                        <div class="fpw-manifest__list" role="listbox" aria-label="Available passengers">
-                                            <div
-                                                v-for="p in filteredPassengers"
-                                                :key="'p-'+p.PASSENGERID"
-                                                class="fpw-manifest__row"
-                                                :class="{ 'is-selected': isPassengerSelected(p.PASSENGERID) }"
-                                                role="button"
-                                                tabindex="0"
-                                                :aria-pressed="isPassengerSelected(p.PASSENGERID) ? 'true' : 'false'"
-                                                @click="togglePassenger(p)"
-                                                @keydown.enter.prevent="togglePassenger(p)"
-                                                @keydown.space.prevent="togglePassenger(p)">
-                                                <span class="fpw-manifest__label">{{ p.PASSENGERNAME || ('Passenger #' + p.PASSENGERID) }}</span>
-                                                <span class="fpw-manifest__check" aria-hidden="true">{{ isPassengerSelected(p.PASSENGERID) ? '✓' : '' }}</span>
-                                            </div>
-                                            <p v-if="!filteredPassengers.length" class="small text-muted mb-0 p-2">No passengers match your search.</p>
-                                        </div>
-                                    </div>
+                                                        </div>
 
-                                    <div v-else class="fpw-manifest__tabpane" role="tabpanel" aria-label="Contacts list">
-                                        <input
-                                            type="search"
-                                            class="form-control form-control-sm mb-2"
-                                            v-model.trim="contactSearchQuery"
-                                            placeholder="Search contacts..."
-                                            aria-label="Search contacts">
-                                        <div class="fpw-manifest__list" role="listbox" aria-label="Available contacts">
-                                            <div
-                                                v-for="c in filteredContacts"
-                                                :key="'c-'+c.CONTACTID"
-                                                class="fpw-manifest__row"
-                                                :class="{ 'is-selected': isContactSelected(c.CONTACTID) }"
-                                                role="button"
-                                                tabindex="0"
-                                                :aria-pressed="isContactSelected(c.CONTACTID) ? 'true' : 'false'"
-                                                @click="toggleContact(c)"
-                                                @keydown.enter.prevent="toggleContact(c)"
-                                                @keydown.space.prevent="toggleContact(c)">
-                                                <span class="fpw-manifest__label">{{ c.CONTACTNAME || ('Contact #' + c.CONTACTID) }}</span>
-                                                <span class="fpw-manifest__check" aria-hidden="true">{{ isContactSelected(c.CONTACTID) ? '✓' : '' }}</span>
-                                            </div>
-                                            <p v-if="!filteredContacts.length" class="small text-muted mb-0 p-2">No contacts match your search.</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-
-                        <!-- Step 5 -->
-                        <section v-if="step === 5">
-                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h2 class="h5 mb-0">Step 5 – Trip Itinerary</h2>
-                                <button type="button" class="btn btn-primary btn-sm" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
-                                    {{ nextButtonLabel }}
-                                </button>
-                            </div>
-
-                            <cfinclude template="../includes/floatplan_itinerary.cfm">
-                            <template v-if="!showRouteItinerary">
-                                <p class="small text-muted mb-3">Review the route waypoints attached to this activated route.</p>
-                                <div class="fpw-manifest fpw-manifest--waypoints">
-                                    <div class="fpw-manifest__summary">
-                                        <div class="fpw-manifest__summaryhead">
-                                            <h3 class="h6 mb-0">In Route ({{ fp.WAYPOINTS.length }})</h3>
-                                            <button
-                                                type="button"
-                                                class="btn btn-outline-secondary btn-sm d-md-none"
-                                                @click="mobileWaypointsSummaryOpen = !mobileWaypointsSummaryOpen"
-                                                :aria-expanded="mobileWaypointsSummaryOpen ? 'true' : 'false'">
-                                                {{ mobileWaypointsSummaryOpen ? 'Hide' : 'Show' }}
-                                            </button>
-                                        </div>
-                                        <div class="fpw-manifest__summarybody" :class="{ 'is-collapsed-mobile': !mobileWaypointsSummaryOpen }">
-                                            <ul v-if="selectedWaypointDetails.length" class="fpw-manifest__selectedlist">
-                                                <li v-for="item in selectedWaypointDetails" :key="'sel-waypoint-'+item.id">
-                                                    <span class="me-2">{{ item.position }}</span>{{ item.label }}
-                                                </li>
-                                            </ul>
-                                            <p v-else class="small text-muted mb-0 mt-2">No waypoints selected.</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-                        </section>
-
-                        <div v-if="step === 2" hidden>
-                            <label class="form-label" for="wizardExpectedReturn">Expected Return Date &amp; Time * <span v-if="fp.FLOATPLAN.RETURN_TIMEZONE">({{ fp.FLOATPLAN.RETURN_TIMEZONE }})</span></label>
-                            <input
-                                type="datetime-local"
-                                id="wizardExpectedReturn"
-                                name="RETURN_TIME"
-                                class="form-control"
-                                v-model="fp.FLOATPLAN.RETURN_TIME"
-                                :class="{ 'is-invalid': hasError('RETURN_TIME') }"
-                                :aria-invalid="hasError('RETURN_TIME') ? 'true' : 'false'"
-                                @input="handleReturnTimeInput()"
-                            />
-                            <div class="invalid-feedback" v-if="hasError('RETURN_TIME')">{{ getError('RETURN_TIME') }}</div>
-                        </div>
-
-                        <!-- Step 6 -->
-                        <section v-if="step === 6">
-                            <h2 class="h5 mb-3">Step 6 – Review</h2>
-
-                            <h3 class="h6">Review</h3>
-                            <p v-if="memberDisplayName" class="small mb-3"><strong>Sender:</strong> {{ memberDisplayName }}</p>
-                            <div class="mb-3">
-                                <div v-if="pdfPreviewError" class="alert alert-warning small">
-                                    {{ pdfPreviewError }}
-                                </div>
-                                <div v-else-if="pdfPreviewLoading" class="text-center py-4">
-                                    <div class="spinner-border text-primary" role="status"></div>
-                                    <p class="mt-2 mb-0 small">Generating PDF preview…</p>
-                                </div>
-                                <div v-else-if="pdfPreviewUrl" class="border rounded fpw-pdf-preview">
-                                    <iframe
-                                        :src="pdfPreviewUrl"
-                                        title="Float plan PDF preview"
-                                        class="w-100 h-100 fpw-pdf-preview-frame"
-                                        loading="lazy"></iframe>
-                                </div>
-                                <div v-else class="alert alert-secondary small mb-0">
-                                    Save this float plan to generate a PDF preview.
-                                </div>
-                            </div>
-
-                            <button type="button" class="btn-primary w-100" @click="submitPlan" :disabled="isSaving">
-                                {{ isSaving ? 'Saving…' : 'Save Float Plan' }}
-                            </button>
-                            <div class="alert alert-info mt-3 mb-2">
-                                <h3 class="h6 mb-2">Premium Save &amp; Send</h3>
-                                <p class="small mb-2">Includes the Premium float-plan PDF, email delivery, Active Cruise, premium monitoring, and private Trip/Follow access for this exact float plan.</p>
-                                <p class="small mb-3">{{ premiumSendAvailabilityMessage }}</p>
-                                <button
-                                    v-if="canSendPremiumFloatPlan"
-                                    type="button"
-                                    class="btn-primary fpw-premium-send-action w-100"
-                                    @click="submitPlanAndSend"
-                                    :disabled="isSaving || checkoutBusy">
-                                    {{ isSaving ? 'Sending...' : (hasCommittedPremiumSend ? 'Show Original Premium Send Result' : 'Premium Save &amp; Send') }}
-                                </button>
-                                <div v-else class="d-grid gap-2">
-                                    <button type="button" class="btn-primary fpw-checkout-action" @click="startPremiumCheckout('one_trip')" :disabled="isSaving || checkoutBusy || !oneTripCheckoutAvailable">{{ oneTripCheckoutAvailable ? 'Buy One Trip' : 'Buy One Trip Unavailable' }}</button>
-                                    <button type="button" class="btn-secondary fpw-checkout-action" @click="startPremiumCheckout('monthly')" :disabled="isSaving || checkoutBusy">Monthly Membership</button>
-                                    <button type="button" class="btn-secondary fpw-checkout-action" @click="startPremiumCheckout('yearly')" :disabled="isSaving || checkoutBusy">Annual Membership</button>
-                                </div>
-                            </div>
-                            <button
-                                ref="basicReviewOpenButton"
-                                type="button"
-                                class="btn-secondary w-100 mt-2"
-                                :disabled="isSaving || checkoutBusy || basicReviewLoading || basicReviewSending"
-                                @click="openBasicReviewSend">
-                                {{ basicReviewLoading ? 'Saving latest changes…' : 'Basic Save &amp; Send' }}
-                            </button>
-                            <p class="small text-muted mt-2 mb-0">Send the completed Basic float-plan PDF to one selected notification contact. Your saved Draft will remain available.</p>
-
-                            <section
-                                v-if="basicReviewConfirmationOpen"
-                                ref="basicReviewPanel"
-                                class="alert alert-secondary mt-3 mb-0 fpw-basic-send-confirmation"
-                                tabindex="-1"
-                                aria-labelledby="basicReviewSendTitle">
-                                <h3 id="basicReviewSendTitle" class="h6 mb-3">Send Basic Float Plan?</h3>
-                                <p class="small mb-2">Your Basic float plan will be emailed to:</p>
-
-                                <div v-if="basicReviewContacts.length === 1" class="border rounded p-3 mb-3 fpw-basic-send-recipient">
-                                    <strong class="d-block">{{ basicReviewContacts[0].NAME || ('Contact #' + basicReviewContacts[0].CONTACTID) }}</strong>
-                                    <span class="d-block">{{ basicReviewContacts[0].EMAIL }}</span>
-                                </div>
-                                <div v-else class="mb-3">
-                                    <label for="basicReviewRecipient" class="form-label">Choose one saved contact</label>
-                                    <select id="basicReviewRecipient" class="form-select" v-model.number="basicReviewSelectedContactId">
-                                        <option :value="0">Select recipient</option>
-                                        <option
-                                            v-for="contact in basicReviewContacts"
-                                            :key="'basic-review-contact-' + contact.CONTACTID"
-                                            :value="contact.CONTACTID"
-                                            :disabled="!contact.VALID_EMAIL">
-                                            {{ contact.NAME || ('Contact #' + contact.CONTACTID) }} — {{ contact.EMAIL || 'Email required' }}
+                                <div class="mb-3">
+                                    <label class="form-label wiz-label">Vessel *</label>
+                                   <select
+                                        name="VESSELID"
+                                        class="wiz-control form-select"
+                                        v-model.number="fp.FLOATPLAN.VESSELID"
+                                        :class="{ 'is-invalid': hasError('VESSELID') }"
+                                        :aria-invalid="hasError('VESSELID') ? 'true' : 'false'"
+                                        @change="clearFieldError('VESSELID')"
+                                        >
+                                        <option :value="0">Select vessel</option>
+                                        <option v-for="v in vessels" :key="v.VESSELID" :value="v.VESSELID">
+                                            {{ v.VESSELNAME }} &mdash; {{ v.HOMEPORT || 'Unknown port' }}
                                         </option>
                                     </select>
+                                    <div class="invalid-feedback" v-if="hasError('VESSELID')">{{ getError('VESSELID') }}</div>
                                 </div>
 
-                                <p class="small mb-2">Basic Send includes the completed float-plan PDF and email delivery.</p>
-                                <div class="small mb-3">
-                                    <p class="mb-1">It does not include:</p>
-                                    <ul class="mb-0 ps-3">
-                                        <li>Active Cruise trip management</li>
-                                        <li>Float Plan Monitoring</li>
-                                        <li>Private Trip/Follow access</li>
-                                        <li>Live check-ins, updates, photos, or comments</li>
-                                    </ul>
+                                <div class="mb-3">
+                                    <label class="form-label wiz-label">Operator *</label>
+                                    <select
+                                        name="OPERATORID"
+                                        class="wiz-control form-select"
+                                        v-model.number="fp.FLOATPLAN.OPERATORID"
+                                        :class="{ 'is-invalid': hasError('OPERATORID') }"
+                                        :aria-invalid="hasError('OPERATORID') ? 'true' : 'false'"
+                                        @change="clearFieldError('OPERATORID')"
+                                        >
+                                        <option :value="0">Select operator</option>
+                                        <option v-for="o in operators" :key="o.OPERATORID" :value="o.OPERATORID">
+                                            {{ o.OPERATORNAME }}
+                                        </option>
+                                    </select>
+                                    <div class="invalid-feedback" v-if="hasError('OPERATORID')">{{ getError('OPERATORID') }}</div>
                                 </div>
 
-                                <div class="d-grid gap-2">
-                                    <button type="button" class="btn-primary fpw-basic-send-action" :disabled="basicReviewSending" @click="upgradeFromBasicReviewSend">
-                                        Upgrade to Premium Send
-                                    </button>
-                                    <button type="button" class="btn-secondary fpw-basic-send-action" :disabled="!canContinueBasicReviewSend" @click="continueBasicReviewSend">
-                                        {{ basicReviewSending ? 'Sending…' : 'Continue with Basic Send' }}
-                                    </button>
-                                    <button type="button" class="btn-secondary fpw-basic-send-action" :disabled="basicReviewSending" @click="closeBasicReviewSend">
-                                        Cancel
-                                    </button>
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input" type="checkbox" id="operatorPfd" v-model="fp.FLOATPLAN.OPERATOR_HAS_PFD">
+                                    <label class="form-check-label" for="operatorPfd">Operator has PFD</label>
                                 </div>
                             </section>
-                        </section>
 
-                        <div class="wizard-nav">
-                            <button type="button" class="btn-secondary" :disabled="step === 1 || isSaving" @click="clearStatus(); prevStep()">
-                                Back
-                            </button>
-                            <button type="button" class="btn-primary" v-if="fp.FLOATPLAN.FLOATPLANID && step < totalSteps" :disabled="isSaving" @click="submitPlan">
-                                {{ isSaving ? 'Saving…' : 'Save Float Plan' }}
-                            </button>
-                            <button type="button" class="btn-primary" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">
-                                {{ nextButtonLabel }}
-                            </button>
+                            <!-- Step 2 -->
+                            <section v-if="step === 2" class="wiz-compact">
+                                <div class="wiz-intro">
+                                    <div class="wiz-intro-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="17" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h17"/><circle cx="17.5" cy="17.5" r="5.5" fill="#193c43"/><path d="M17.5 14.5v3l2 1"/></svg></div>
+                                    <h2 class="wiz-title"><span class="visually-hidden">Step 2 – Trip Departure. </span>When are you leaving?</h2>
+                                    <p class="wiz-subtitle">Set the starting date and time for your trip.</p>
+                                </div>
+                                <button type="button" class="wiz-btn is-primary visually-hidden-focusable" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">Continue to step {{ step + 1 }}</button>
+
+                                <div class="wiz-form-grid">
+                                    <div>
+                                        <label class="form-label wiz-label" for="departingFrom">Departing From *</label>
+                                        <input
+                                            type="text"
+                                            id="departingFrom"
+                                            name="DEPARTING_FROM"
+                                            class="wiz-control form-control"
+                                            v-model="fp.FLOATPLAN.DEPARTING_FROM"
+                                            :class="{ 'is-invalid': hasError('DEPARTING_FROM') }"
+                                            :aria-invalid="hasError('DEPARTING_FROM') ? 'true' : 'false'"
+                                            @input="clearFieldError('DEPARTING_FROM')"
+                                            required
+                                        />
+                                        <div class="invalid-feedback" v-if="hasError('DEPARTING_FROM')">{{ getError('DEPARTING_FROM') }}</div>
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label wiz-label" for="wizardDepartureTime">Departure Date & Time *</label>
+                                        <div class="wiz-field-icon">
+                                            <input
+                                                type="datetime-local"
+                                                id="wizardDepartureTime"
+                                                name="DEPARTURE_TIME"
+                                                class="wiz-control form-control"
+                                                v-model="fp.FLOATPLAN.DEPARTURE_TIME"
+                                                :class="{ 'is-invalid': hasError('DEPARTURE_TIME') }"
+                                                :aria-invalid="hasError('DEPARTURE_TIME') ? 'true' : 'false'"
+                                                :disabled="isScheduledDepartureReadOnly"
+                                                @input="handleDepartureTimingChanged('DEPARTURE_TIME')"
+                                                />
+                                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+                                        </div>
+                                        <div class="invalid-feedback d-block" v-if="hasError('DEPARTURE_TIME')">{{ getError('DEPARTURE_TIME') }}</div>
+                                    </div>
+
+                                    <div class="wiz-span-all">
+                                        <label class="form-label wiz-label" for="departureTimezone">Departure Time Zone *</label>
+                                        <div class="wiz-field-icon">
+                                            <select
+                                                id="departureTimezone"
+                                                name="DEPARTURE_TIMEZONE"
+                                                class="wiz-control form-select"
+                                                v-model="fp.FLOATPLAN.DEPARTURE_TIMEZONE"
+                                                :class="{ 'is-invalid': hasError('DEPARTURE_TIMEZONE') }"
+                                                :aria-invalid="hasError('DEPARTURE_TIMEZONE') ? 'true' : 'false'"
+                                                :disabled="isScheduledDepartureReadOnly"
+                                                @change="handleDepartureTimingChanged('DEPARTURE_TIMEZONE')"
+                                                required
+                                            >
+                                                <option value="">Select time zone</option>
+                                                <option v-for="tz in timezones" :key="'dep-'+tz" :value="tz">{{ tz }}</option>
+                                            </select>
+                                            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                        </div>
+                                        <div class="invalid-feedback d-block" v-if="hasError('DEPARTURE_TIMEZONE')">{{ getError('DEPARTURE_TIMEZONE') }}</div>
+                                        <div class="form-text" v-if="isScheduledDepartureReadOnly">Scheduled departure cannot be changed after the trip has started.</div>
+                                    </div>
+
+                                    <div class="wiz-span-all">
+                                        <label class="form-label wiz-label" for="returningTo">Returning To *</label>
+                                         <input
+                                            type="text"
+                                            id="returningTo"
+                                            name="RETURNING_TO"
+                                            class="wiz-control form-control"
+                                            v-model="fp.FLOATPLAN.RETURNING_TO"
+                                            :class="{ 'is-invalid': hasError('RETURNING_TO') }"
+                                            :aria-invalid="hasError('RETURNING_TO') ? 'true' : 'false'"
+                                            @input="clearFieldError('RETURNING_TO')"
+                                            required
+                                        />
+                                        <div class="invalid-feedback" v-if="hasError('RETURNING_TO')">{{ getError('RETURNING_TO') }}</div>
+
+                                    </div>
+
+                                    <div class="mb-3" hidden>
+                                        <label class="form-label wiz-label" for="returnTimezone">Return Time Zone *</label>
+                                        <select
+                                            id="returnTimezone"
+                                            name="RETURN_TIMEZONE"
+                                            class="wiz-control form-select"
+                                            v-model="fp.FLOATPLAN.RETURN_TIMEZONE"
+                                            :class="{ 'is-invalid': hasError('RETURN_TIMEZONE') }"
+                                            :aria-invalid="hasError('RETURN_TIMEZONE') ? 'true' : 'false'"
+                                            @change="handleReturnTimezoneInput()"
+                                            required
+                                        >
+                                            <option value="">Select time zone</option>
+                                            <option v-for="tz in timezones" :key="'ret-'+tz" :value="tz">{{ tz }}</option>
+                                        </select>
+                                        <div class="invalid-feedback" v-if="hasError('RETURN_TIMEZONE')">{{ getError('RETURN_TIMEZONE') }}</div>
+                                    </div>
+                                    <div class="wiz-span-all wiz-info"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/></svg><span>Your expected return date and time will be finalized when you complete your trip itinerary in Step 5.</span></div>
+                                </div>
+                            </section>
+
+                            <!-- Step 3 -->
+                            <section v-if="step === 3" class="wiz-compact">
+                                <div class="wiz-intro"><h2 class="wiz-title"><span class="visually-hidden">Step 3 – </span>People &amp; Safety</h2></div>
+                                <button type="button" class="wiz-btn is-primary visually-hidden-focusable" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">Continue to step {{ step + 1 }}</button>
+
+                                <div class="mb-3">
+                                    <label class="form-label wiz-label">Email (while underway)</label>
+                                    <input type="email" class="wiz-control form-control" v-model="fp.FLOATPLAN.EMAIL">
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label wiz-label">Rescue Authority *</label>
+                                    <select
+                                        name="RESCUE_AUTHORITY_SELECTION"
+                                        class="wiz-control form-select"
+                                        v-model.number="selectedRescueCenterId"
+                                        :class="{ 'is-invalid': hasError('RESCUE_AUTHORITY_SELECTION') }"
+                                        :aria-invalid="hasError('RESCUE_AUTHORITY_SELECTION') ? 'true' : 'false'"
+                                        @change="handleRescueCenterSelection($event)"
+                                        required
+                                    >
+                                        <option :value="0">Select a rescue authority</option>
+                                        <option :value="NA_RESCUE_CENTER_ID">N/A - Call 911</option>
+                                        <option v-for="center in rescueCenters" :key="'resc-'+center.recId" :value="center.recId">
+                                            {{ formatRescueCenterLabel(center) }}
+                                        </option>
+                                    </select>
+                                    <div class="invalid-feedback" v-if="hasError('RESCUE_AUTHORITY_SELECTION')">
+                                        {{ getError('RESCUE_AUTHORITY_SELECTION') }}
+                                    </div>
+                                    <div class="form-text">
+                                        Selecting a rescue center populates the authority name and phone automatically.
+                                    </div>
+                                </div>
+
+                                <div class="row mb-3">
+                                    <div class="col-sm-6">
+                                        <label class="form-label wiz-label">Food (days/person)</label>
+                                        <input type="text" class="wiz-control form-control" v-model="fp.FLOATPLAN.FOOD_DAYS_PER_PERSON">
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <label class="form-label wiz-label">Water (days/person)</label>
+                                        <input type="text" class="wiz-control form-control" v-model="fp.FLOATPLAN.WATER_DAYS_PER_PERSON">
+                                    </div>
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label wiz-label">Notes</label>
+                                    <textarea rows="2" class="wiz-control form-control" v-model="fp.FLOATPLAN.NOTES"></textarea>
+                                </div>
+
+                            </section>
+
+                            <!-- Step 4 -->
+                            <section v-if="step === 4" class="wiz-wide">
+                                <div class="wiz-wide-head"><h2 class="wiz-title"><span class="visually-hidden">Step 4 – </span>Passengers, Crew &amp; Contacts</h2></div>
+                                <button type="button" class="wiz-btn is-primary visually-hidden-focusable" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">Continue to step {{ step + 1 }}</button>
+                                <p class="small text-muted mb-3">Trip Manifest: choose who is aboard and who receives notifications.</p>
+                                <div class="fpw-manifest">
+                                    <div class="fpw-manifest__summary">
+                                        <div class="fpw-manifest__summaryhead">
+                                            <h3 class="h6 mb-0">On This Trip</h3>
+                                            <button
+                                                type="button"
+                                                class="wiz-btn btn btn-outline-secondary btn-sm d-md-none"
+                                                @click="manifestSummaryOpen = !manifestSummaryOpen"
+                                                :aria-expanded="manifestSummaryOpen ? 'true' : 'false'">
+                                                {{ manifestSummaryOpen ? 'Hide' : 'Show' }}
+                                            </button>
+                                        </div>
+                                        <div class="fpw-manifest__summarybody" :class="{ 'is-collapsed-mobile': !manifestSummaryOpen }">
+                                            <div class="fpw-manifest__group">
+                                                <div class="fpw-manifest__grouphead">
+                                                    <span>Selected Passengers</span>
+                                                    <span>{{ fp.PASSENGERS.length }}</span>
+                                                </div>
+                                                <ul v-if="selectedPassengerDetails.length" class="fpw-manifest__selectedlist">
+                                                    <li v-for="item in selectedPassengerDetails" :key="'sel-passenger-'+item.id">{{ item.label }}</li>
+                                                </ul>
+                                                <p v-else class="small text-muted mb-0 mt-2">No passengers selected.</p>
+                                            </div>
+
+                                            <div class="fpw-manifest__group">
+                                                <div class="fpw-manifest__grouphead">
+                                                    <span>Selected Contacts</span>
+                                                    <span>{{ fp.CONTACTS.length }}</span>
+                                                </div>
+                                                <ul v-if="selectedContactDetails.length" class="fpw-manifest__selectedlist">
+                                                    <li v-for="item in selectedContactDetails" :key="'sel-contact-'+item.id">{{ item.label }}</li>
+                                                </ul>
+                                                <p v-else class="small text-muted mb-0 mt-2">No contacts selected.</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="fpw-manifest__available">
+                                        <h3 class="h6 mb-2">Available Items</h3>
+                                        <div class="fpw-manifest__tabs" role="tablist" aria-label="Trip manifest tabs">
+                                            <button
+                                                type="button"
+                                                class="fpw-manifest__tabbtn"
+                                                :class="{ 'is-active': manifestActiveTab === 'passengers' }"
+                                                role="tab"
+                                                :aria-selected="manifestActiveTab === 'passengers' ? 'true' : 'false'"
+                                                @click="manifestActiveTab = 'passengers'">
+                                                Passengers
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="fpw-manifest__tabbtn"
+                                                :class="{ 'is-active': manifestActiveTab === 'contacts' }"
+                                                role="tab"
+                                                :aria-selected="manifestActiveTab === 'contacts' ? 'true' : 'false'"
+                                                @click="manifestActiveTab = 'contacts'">
+                                                Contacts
+                                            </button>
+                                        </div>
+                                        <div class="invalid-feedback d-block mb-2" v-if="hasError('CONTACTS')">
+                                            {{ getError('CONTACTS') }}
+                                        </div>
+
+                                        <div v-if="manifestActiveTab === 'passengers'" class="fpw-manifest__tabpane" role="tabpanel" aria-label="Passengers list">
+                                            <input
+                                                type="search"
+                                                class="wiz-control form-control form-control-sm mb-2"
+                                                v-model.trim="passengerSearchQuery"
+                                                placeholder="Search passengers..."
+                                                aria-label="Search passengers">
+                                            <div class="fpw-manifest__list" role="listbox" aria-label="Available passengers">
+                                                <div
+                                                    v-for="p in filteredPassengers"
+                                                    :key="'p-'+p.PASSENGERID"
+                                                    class="fpw-manifest__row"
+                                                    :class="{ 'is-selected': isPassengerSelected(p.PASSENGERID) }"
+                                                    role="button"
+                                                    tabindex="0"
+                                                    :aria-pressed="isPassengerSelected(p.PASSENGERID) ? 'true' : 'false'"
+                                                    @click="togglePassenger(p)"
+                                                    @keydown.enter.prevent="togglePassenger(p)"
+                                                    @keydown.space.prevent="togglePassenger(p)">
+                                                    <span class="fpw-manifest__label">{{ p.PASSENGERNAME || ('Passenger #' + p.PASSENGERID) }}</span>
+                                                    <span class="fpw-manifest__check" aria-hidden="true">{{ isPassengerSelected(p.PASSENGERID) ? '✓' : '' }}</span>
+                                                </div>
+                                                <p v-if="!filteredPassengers.length" class="small text-muted mb-0 p-2">No passengers match your search.</p>
+                                            </div>
+                                        </div>
+
+                                        <div v-else class="fpw-manifest__tabpane" role="tabpanel" aria-label="Contacts list">
+                                            <input
+                                                type="search"
+                                                class="wiz-control form-control form-control-sm mb-2"
+                                                v-model.trim="contactSearchQuery"
+                                                placeholder="Search contacts..."
+                                                aria-label="Search contacts">
+                                            <div class="fpw-manifest__list" role="listbox" aria-label="Available contacts">
+                                                <div
+                                                    v-for="c in filteredContacts"
+                                                    :key="'c-'+c.CONTACTID"
+                                                    class="fpw-manifest__row"
+                                                    :class="{ 'is-selected': isContactSelected(c.CONTACTID) }"
+                                                    role="button"
+                                                    tabindex="0"
+                                                    :aria-pressed="isContactSelected(c.CONTACTID) ? 'true' : 'false'"
+                                                    @click="toggleContact(c)"
+                                                    @keydown.enter.prevent="toggleContact(c)"
+                                                    @keydown.space.prevent="toggleContact(c)">
+                                                    <span class="fpw-manifest__label">{{ c.CONTACTNAME || ('Contact #' + c.CONTACTID) }}</span>
+                                                    <span class="fpw-manifest__check" aria-hidden="true">{{ isContactSelected(c.CONTACTID) ? '✓' : '' }}</span>
+                                                </div>
+                                                <p v-if="!filteredContacts.length" class="small text-muted mb-0 p-2">No contacts match your search.</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- Step 5 -->
+                            <section v-if="step === 5" class="wiz-wide">
+                                <div class="wiz-wide-head">
+                                    <div>
+                                        <h2 class="wiz-title"><span class="visually-hidden">Step 5 – </span>Trip Itinerary</h2>
+                                        <p class="wiz-subtitle">Review the route waypoints and planned stays.</p>
+                                    </div>
+                                    <span v-if="showRouteItinerary" class="wiz-leg-count">In Route ({{ itineraryLegs.length }})</span>
+                                </div>
+                                <button type="button" class="wiz-btn is-primary visually-hidden-focusable" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">Continue to step {{ step + 1 }}</button>
+
+                                <cfinclude template="../includes/floatplan_itinerary.cfm">
+                                <template v-if="!showRouteItinerary">
+                                    <p class="small text-muted mb-3">Review the route waypoints attached to this activated route.</p>
+                                    <div class="fpw-manifest fpw-manifest--waypoints">
+                                        <div class="fpw-manifest__summary">
+                                            <div class="fpw-manifest__summaryhead">
+                                                <h3 class="h6 mb-0">In Route ({{ fp.WAYPOINTS.length }})</h3>
+                                                <button
+                                                    type="button"
+                                                    class="wiz-btn btn btn-outline-secondary btn-sm d-md-none"
+                                                    @click="mobileWaypointsSummaryOpen = !mobileWaypointsSummaryOpen"
+                                                    :aria-expanded="mobileWaypointsSummaryOpen ? 'true' : 'false'">
+                                                    {{ mobileWaypointsSummaryOpen ? 'Hide' : 'Show' }}
+                                                </button>
+                                            </div>
+                                            <div class="fpw-manifest__summarybody" :class="{ 'is-collapsed-mobile': !mobileWaypointsSummaryOpen }">
+                                                <ul v-if="selectedWaypointDetails.length" class="fpw-manifest__selectedlist">
+                                                    <li v-for="item in selectedWaypointDetails" :key="'sel-waypoint-'+item.id">
+                                                        <span class="me-2">{{ item.position }}</span>{{ item.label }}
+                                                    </li>
+                                                </ul>
+                                                <p v-else class="small text-muted mb-0 mt-2">No waypoints selected.</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </section>
+
+                            <div v-if="step === 2" hidden>
+                                <label class="form-label wiz-label" for="wizardExpectedReturn">Expected Return Date &amp; Time * <span v-if="fp.FLOATPLAN.RETURN_TIMEZONE">({{ fp.FLOATPLAN.RETURN_TIMEZONE }})</span></label>
+                                <input
+                                    type="datetime-local"
+                                    id="wizardExpectedReturn"
+                                    name="RETURN_TIME"
+                                    class="wiz-control form-control"
+                                    v-model="fp.FLOATPLAN.RETURN_TIME"
+                                    :class="{ 'is-invalid': hasError('RETURN_TIME') }"
+                                    :aria-invalid="hasError('RETURN_TIME') ? 'true' : 'false'"
+                                    @input="handleReturnTimeInput()"
+                                />
+                                <div class="invalid-feedback" v-if="hasError('RETURN_TIME')">{{ getError('RETURN_TIME') }}</div>
+                            </div>
+
+                            <!-- Step 6 -->
+                            <section v-if="step === 6" class="wiz-wide">
+                                <div class="wiz-wide-head"><h2 class="wiz-title"><span class="visually-hidden">Step 6 – </span>Review</h2></div>
+
+                                <h3 class="h6">Review</h3>
+                                <p v-if="memberDisplayName" class="small mb-3"><strong>Sender:</strong> {{ memberDisplayName }}</p>
+                                <div class="mb-3">
+                                    <div v-if="pdfPreviewError" class="alert alert-warning small">
+                                        {{ pdfPreviewError }}
+                                    </div>
+                                    <div v-else-if="pdfPreviewLoading" class="text-center py-4">
+                                        <div class="spinner-border text-primary" role="status"></div>
+                                        <p class="mt-2 mb-0 small">Generating PDF preview…</p>
+                                    </div>
+                                    <div v-else-if="pdfPreviewUrl" class="border rounded fpw-pdf-preview">
+                                        <iframe
+                                            :src="pdfPreviewUrl"
+                                            title="Float plan PDF preview"
+                                            class="w-100 h-100 fpw-pdf-preview-frame"
+                                            loading="lazy"></iframe>
+                                    </div>
+                                    <div v-else class="alert alert-secondary small mb-0">
+                                        Save this float plan to generate a PDF preview.
+                                    </div>
+                                </div>
+
+                                <button type="button" class="wiz-btn is-primary btn-primary w-100" @click="submitPlan" :disabled="isSaving">
+                                    {{ isSaving ? 'Saving…' : 'Save Float Plan' }}
+                                </button>
+                                <div class="alert alert-info mt-3 mb-2">
+                                    <h3 class="h6 mb-2">Premium Save &amp; Send</h3>
+                                    <p class="small mb-2">Includes the Premium float-plan PDF, email delivery, Active Cruise, premium monitoring, and private Trip/Follow access for this exact float plan.</p>
+                                    <p class="small mb-3">{{ premiumSendAvailabilityMessage }}</p>
+                                    <button
+                                        v-if="canSendPremiumFloatPlan"
+                                        type="button"
+                                        class="wiz-btn is-primary btn-primary fpw-premium-send-action w-100"
+                                        @click="submitPlanAndSend"
+                                        :disabled="isSaving || checkoutBusy">
+                                        {{ isSaving ? 'Sending...' : (hasCommittedPremiumSend ? 'Show Original Premium Send Result' : 'Premium Save &amp; Send') }}
+                                    </button>
+                                    <div v-else class="d-grid gap-2">
+                                        <button type="button" class="wiz-btn is-primary btn-primary fpw-checkout-action" @click="startPremiumCheckout('one_trip')" :disabled="isSaving || checkoutBusy || !oneTripCheckoutAvailable">{{ oneTripCheckoutAvailable ? 'Buy One Trip' : 'Buy One Trip Unavailable' }}</button>
+                                        <button type="button" class="wiz-btn btn-secondary fpw-checkout-action" @click="startPremiumCheckout('monthly')" :disabled="isSaving || checkoutBusy">Monthly Membership</button>
+                                        <button type="button" class="wiz-btn btn-secondary fpw-checkout-action" @click="startPremiumCheckout('yearly')" :disabled="isSaving || checkoutBusy">Annual Membership</button>
+                                    </div>
+                                </div>
+                                <button
+                                    ref="basicReviewOpenButton"
+                                    type="button"
+                                    class="wiz-btn btn-secondary w-100 mt-2"
+                                    :disabled="isSaving || checkoutBusy || basicReviewLoading || basicReviewSending"
+                                    @click="openBasicReviewSend">
+                                    {{ basicReviewLoading ? 'Saving latest changes…' : 'Basic Save &amp; Send' }}
+                                </button>
+                                <p class="small text-muted mt-2 mb-0">Send the completed Basic float-plan PDF to one selected notification contact. Your saved Draft will remain available.</p>
+
+                                <section
+                                    v-if="basicReviewConfirmationOpen"
+                                    ref="basicReviewPanel"
+                                    class="alert alert-secondary mt-3 mb-0 fpw-basic-send-confirmation"
+                                    tabindex="-1"
+                                    aria-labelledby="basicReviewSendTitle">
+                                    <h3 id="basicReviewSendTitle" class="h6 mb-3">Send Basic Float Plan?</h3>
+                                    <p class="small mb-2">Your Basic float plan will be emailed to:</p>
+
+                                    <div v-if="basicReviewContacts.length === 1" class="border rounded p-3 mb-3 fpw-basic-send-recipient">
+                                        <strong class="d-block">{{ basicReviewContacts[0].NAME || ('Contact #' + basicReviewContacts[0].CONTACTID) }}</strong>
+                                        <span class="d-block">{{ basicReviewContacts[0].EMAIL }}</span>
+                                    </div>
+                                    <div v-else class="mb-3">
+                                        <label for="basicReviewRecipient" class="form-label wiz-label">Choose one saved contact</label>
+                                        <select id="basicReviewRecipient" class="wiz-control form-select" v-model.number="basicReviewSelectedContactId">
+                                            <option :value="0">Select recipient</option>
+                                            <option
+                                                v-for="contact in basicReviewContacts"
+                                                :key="'basic-review-contact-' + contact.CONTACTID"
+                                                :value="contact.CONTACTID"
+                                                :disabled="!contact.VALID_EMAIL">
+                                                {{ contact.NAME || ('Contact #' + contact.CONTACTID) }} — {{ contact.EMAIL || 'Email required' }}
+                                            </option>
+                                        </select>
+                                    </div>
+
+                                    <p class="small mb-2">Basic Send includes the completed float-plan PDF and email delivery.</p>
+                                    <div class="small mb-3">
+                                        <p class="mb-1">It does not include:</p>
+                                        <ul class="mb-0 ps-3">
+                                            <li>Active Cruise trip management</li>
+                                            <li>Float Plan Monitoring</li>
+                                            <li>Private Trip/Follow access</li>
+                                            <li>Live check-ins, updates, photos, or comments</li>
+                                        </ul>
+                                    </div>
+
+                                    <div class="d-grid gap-2">
+                                        <button type="button" class="wiz-btn is-primary btn-primary fpw-basic-send-action" :disabled="basicReviewSending" @click="upgradeFromBasicReviewSend">
+                                            Upgrade to Premium Send
+                                        </button>
+                                        <button type="button" class="wiz-btn btn-secondary fpw-basic-send-action" :disabled="!canContinueBasicReviewSend" @click="continueBasicReviewSend">
+                                            {{ basicReviewSending ? 'Sending…' : 'Continue with Basic Send' }}
+                                        </button>
+                                        <button type="button" class="wiz-btn btn-secondary fpw-basic-send-action" :disabled="basicReviewSending" @click="closeBasicReviewSend">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </section>
+                            </section>
                         </div>
-                        </form>
-                    </template>
-
-                </div>
+                    </div>
+                    <footer class="wiz-footer wizard-nav" :class="{ 'has-three-actions': fp.FLOATPLAN.FLOATPLANID && step < totalSteps }">
+                        <button type="button" class="wiz-btn wiz-footer-start" :disabled="step === 1 || isSaving" @click="clearStatus(); prevStep()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>Back</button>
+                        <button type="button" class="wiz-btn is-secondary wiz-footer-middle" v-if="fp.FLOATPLAN.FLOATPLANID && step < totalSteps" :disabled="isSaving" @click="submitPlan">{{ isSaving ? 'Saving…' : 'Save Float Plan' }}</button>
+                        <span v-else class="wiz-footer-count">Step {{ step }} of {{ totalSteps }}</span>
+                        <button type="button" class="wiz-btn is-primary wiz-footer-end" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">{{ nextButtonLabel }}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+                    </footer>
+                </form>
             </div>
         </div>
     </div>
