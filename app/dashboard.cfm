@@ -27,7 +27,8 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/dashboard-console.css?v=20261128-layout-pilots">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/help-tour.css?v=20260526-cache-bump">
-    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz02-fade">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261209-form-alignment">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-review.css?v=20261209-form-alignment">
 </head>
 <body class="dashboard-body" data-fpw-page="dashboard" data-fpw-layout="workspace" data-auth-wait-for-continue="<cfoutput>#request.fpwAuthWaitForContinue ? 'true' : 'false'#</cfoutput>" data-auth-overview="<cfoutput>#request.fpwAuthOverview ? 'true' : 'false'#</cfoutput>" data-auth-handoff="<cfoutput>#encodeForHTMLAttribute(serializeJSON(request.fpwAuthHandoff))#</cfoutput>" data-auth-created="<cfoutput>#len(request.fpwAuthCreatedEmail) ? 'true' : 'false'#</cfoutput>" data-recovery-intent="<cfoutput>#encodeForHtmlAttribute(serializeJSON(fpwRecoveryIntent))#</cfoutput>" data-recovery-login-url="<cfoutput>#encodeForHtmlAttribute(fpwRecoveryLoginUrl)#</cfoutput>">
 
@@ -828,20 +829,31 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                     <div class="spinner-border text-primary" role="status"></div>
                     <p class="mt-3 mb-0">Loading wizard…</p>
                 </div>
-                <form v-else id="floatplanWizardForm" novalidate @submit.prevent>
+                <form v-else id="floatplanWizardForm" :class="{ 'is-review': step === 6 }" novalidate @submit.prevent>
                     <div class="wiz-progress" role="list" aria-label="Step progress" :style="{ '--wiz-steps': totalSteps }">
-                        <div v-for="(label, index) in ['Basics', 'Trip Departure', 'People &amp; Safety', 'Passengers, Crew &amp; Contacts', 'Trip Itinerary', 'Review']" :key="label" role="listitem" class="wiz-step"
-                             :class="{ 'is-current': step === index + 1, 'is-complete': step > index + 1 }"
-                             :aria-current="step === index + 1 ? 'step' : null">
-                            <span class="wiz-step-number"><template v-if="step > index + 1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></template><template v-else>{{ index + 1 }}</template></span>
-                            <span class="wiz-step-label">{{ label }}</span>
-                            <span class="wiz-step-track" aria-hidden="true"></span>
+                        <div v-for="(label, index) in ['Basics', 'Trip Departure', 'People &amp; Safety', 'Passengers, Crew &amp; Contacts', 'Trip Itinerary', 'Review']" :key="label" role="listitem" class="wiz-step-item">
+                            <button type="button" class="wiz-step"
+                                    :class="{ 'is-current': step === index + 1, 'is-complete': isStepComplete(index + 1) }"
+                                    :aria-label="'Step ' + (index + 1) + ': ' + label + (isStepComplete(index + 1) ? ', completed' : '')"
+                                    :aria-current="step === index + 1 ? 'step' : null"
+                                    :aria-disabled="!canNavigateToStep(index + 1)" :tabindex="canNavigateToStep(index + 1) ? 0 : -1"
+                                    @click="goToCompletedStep(index + 1, $event)">
+                                <span class="wiz-step-number"><template v-if="isStepComplete(index + 1)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></template><template v-else>{{ index + 1 }}</template></span>
+                                <span class="wiz-step-label wiz-label-sizer" :data-size-label="label"><span>{{ label }}</span></span>
+                                <span class="wiz-step-track" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </div>
+                    <div v-if="!statusMessage || statusMessage.saveNotice" class="wiz-body-inner wiz-save-slot" :class="{ 'is-compact': step <= 3 }" role="status" aria-atomic="true">
+                        <div class="alert wizard-alert alert-success wiz-save-notice" :data-saved-text="savedStatusText"
+                             :class="{ 'is-empty': !statusMessage, 'is-fading': statusMessage && statusMessage.fading }">
+                            <span>{{ statusMessage ? statusMessage.message : '' }}</span>
                         </div>
                     </div>
                     <transition name="wiz-fade" :css="!!stepMotion" @before-leave="$event.inert = true" @after-enter="stepMotion = 0">
-                    <div class="wiz-body" :key="step" :inert="!!stepMotion">
-                        <div class="wiz-body-inner" :class="{ 'is-compact': step <= 3 }">
-                            <div v-if="statusMessage" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
+                    <div class="wiz-body" :class="{ 'has-form-frame': step < totalSteps }" :key="step" :inert="!!stepMotion">
+                        <div class="wiz-body-inner" :class="{ 'is-standard': step < totalSteps - 1, 'is-itinerary': step === totalSteps - 1 }">
+                            <div v-if="statusMessage && !statusMessage.saveNotice" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
                                 {{ statusMessage.message }}
                             </div>
                             <!-- Step 1 -->
@@ -927,7 +939,6 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                             <!-- Step 2 -->
                             <section v-if="step === 2" class="wiz-compact">
                                 <div class="wiz-intro">
-                                    <div class="wiz-intro-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="17" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h17"/><circle cx="17.5" cy="17.5" r="5.5" fill="#193c43"/><path d="M17.5 14.5v3l2 1"/></svg></div>
                                     <h2 class="wiz-title"><span class="visually-hidden">Step 2 – Trip Departure. </span>When are you leaving?</h2>
                                     <p class="wiz-subtitle">Set the starting date and time for your trip.</p>
                                 </div>
@@ -1085,9 +1096,11 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 
                             <!-- Step 4 -->
                             <section v-if="step === 4" class="wiz-wide">
-                                <div class="wiz-wide-head"><h2 class="wiz-title"><span class="visually-hidden">Step 4 – </span>Passengers, Crew &amp; Contacts</h2></div>
+                                <div class="wiz-intro">
+                                    <h2 class="wiz-title"><span class="visually-hidden">Step 4 – </span>Passengers, Crew &amp; Contacts</h2>
+                                    <p class="wiz-subtitle">Trip Manifest: choose who is aboard and who receives notifications.</p>
+                                </div>
                                 <button type="button" class="wiz-btn is-primary visually-hidden-focusable" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">Continue to step {{ step + 1 }}</button>
-                                <p class="small text-muted mb-3">Trip Manifest: choose who is aboard and who receives notifications.</p>
                                 <div class="fpw-manifest">
                                     <div class="fpw-manifest__summary">
                                         <div class="fpw-manifest__summaryhead">
@@ -1261,61 +1274,55 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                             </div>
 
                             <!-- Step 6 -->
-                            <section v-if="step === 6" class="wiz-wide">
-                                <div class="wiz-wide-head"><h2 class="wiz-title"><span class="visually-hidden">Step 6 – </span>Review</h2></div>
-
-                                <h3 class="h6">Review</h3>
-                                <p v-if="memberDisplayName" class="small mb-3"><strong>Sender:</strong> {{ memberDisplayName }}</p>
-                                <div class="mb-3">
-                                    <div v-if="pdfPreviewError" class="alert alert-warning small">
+                            <section v-if="step === 6" class="wiz-review" :class="{ 'has-confirmation': basicReviewConfirmationOpen }">
+                                <header class="review-heading">
+                                    <h2 class="wiz-title"><span class="visually-hidden">Step 6 – </span>Review</h2>
+                                    <span v-if="memberDisplayName" class="review-sender"><strong>Sender:</strong> {{ memberDisplayName }}</span>
+                                    <p>Review your completed float plan below. Save it, or save and send it to a contact.</p>
+                                </header>
+                                <div class="review-preview">
+                                    <div v-if="pdfPreviewError" class="alert alert-warning small" role="alert">
                                         {{ pdfPreviewError }}
                                     </div>
                                     <div v-else-if="pdfPreviewLoading" class="text-center py-4">
                                         <div class="spinner-border text-primary" role="status"></div>
                                         <p class="mt-2 mb-0 small">Generating PDF preview…</p>
                                     </div>
-                                    <div v-else-if="pdfPreviewUrl" class="border rounded fpw-pdf-preview">
-                                        <iframe
-                                            :src="pdfPreviewUrl"
-                                            title="Float plan PDF preview"
-                                            class="w-100 h-100 fpw-pdf-preview-frame"
-                                            loading="lazy"></iframe>
-                                    </div>
+                                    <review-pdf-viewer v-else-if="pdfPreviewBlob" :key="pdfPreviewRequestId" :blob="pdfPreviewBlob"></review-pdf-viewer>
                                     <div v-else class="alert alert-secondary small mb-0">
                                         Save this float plan to generate a PDF preview.
                                     </div>
                                 </div>
 
-                                <button type="button" class="wiz-btn is-primary btn-primary w-100" @click="submitPlan" :disabled="isSaving">
-                                    {{ isSaving ? 'Saving…' : 'Save Float Plan' }}
-                                </button>
-                                <div class="alert alert-info mt-3 mb-2">
-                                    <h3 class="h6 mb-2">Premium Save &amp; Send</h3>
-                                    <p class="small mb-2">Includes the Premium float-plan PDF, email delivery, Active Cruise, premium monitoring, and private Trip/Follow access for this exact float plan.</p>
-                                    <p class="small mb-3">{{ premiumSendAvailabilityMessage }}</p>
-                                    <button
-                                        v-if="canSendPremiumFloatPlan"
-                                        type="button"
-                                        class="wiz-btn is-primary btn-primary fpw-premium-send-action w-100"
-                                        @click="submitPlanAndSend"
-                                        :disabled="isSaving || checkoutBusy">
-                                        {{ isSaving ? 'Sending...' : (hasCommittedPremiumSend ? 'Show Original Premium Send Result' : 'Premium Save &amp; Send') }}
+                                <div class="review-actions">
+                                    <button type="button" class="wiz-btn is-primary btn-primary review-save" @click="submitPlan" :disabled="isSaving">
+                                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/></svg>
+                                        {{ isSaving ? 'Saving…' : 'Save Float Plan' }}
                                     </button>
-                                    <div v-else class="d-grid gap-2">
-                                        <button type="button" class="wiz-btn is-primary btn-primary fpw-checkout-action" @click="startPremiumCheckout('one_trip')" :disabled="isSaving || checkoutBusy || !oneTripCheckoutAvailable">{{ oneTripCheckoutAvailable ? 'Buy One Trip' : 'Buy One Trip Unavailable' }}</button>
-                                        <button type="button" class="wiz-btn btn-secondary fpw-checkout-action" @click="startPremiumCheckout('monthly')" :disabled="isSaving || checkoutBusy">Monthly Membership</button>
-                                        <button type="button" class="wiz-btn btn-secondary fpw-checkout-action" @click="startPremiumCheckout('yearly')" :disabled="isSaving || checkoutBusy">Annual Membership</button>
+                                    <div class="review-premium">
+                                        <div class="review-premium-copy">
+                                            <h3><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m2 9 4-6h12l4 6-10 12zM2 9h20"/></svg>Premium Save &amp; Send</h3>
+                                            <p>Includes the Premium float-plan PDF, email delivery, Active Cruise, premium monitoring, and private Trip/Follow access for this exact float plan.</p>
+                                            <p class="review-eligibility">{{ premiumSendAvailabilityMessage }}</p>
+                                        </div>
+                                        <button v-if="canSendPremiumFloatPlan" type="button" class="wiz-btn is-primary btn-primary fpw-premium-send-action" @click="submitPlanAndSend" :disabled="isSaving || checkoutBusy">
+                                            {{ isSaving ? 'Sending...' : (hasCommittedPremiumSend ? 'Show Original Premium Send Result' : 'Premium Save &amp; Send') }}
+                                        </button>
+                                        <div v-else class="review-checkout">
+                                            <button type="button" class="wiz-btn is-primary btn-primary fpw-checkout-action" @click="startPremiumCheckout('one_trip')" :disabled="isSaving || checkoutBusy || !oneTripCheckoutAvailable">{{ oneTripCheckoutAvailable ? 'Buy One Trip' : 'Buy One Trip Unavailable' }}</button>
+                                            <button type="button" class="wiz-btn btn-secondary fpw-checkout-action" @click="startPremiumCheckout('monthly')" :disabled="isSaving || checkoutBusy">Monthly Membership</button>
+                                            <button type="button" class="wiz-btn btn-secondary fpw-checkout-action" @click="startPremiumCheckout('yearly')" :disabled="isSaving || checkoutBusy">Annual Membership</button>
+                                        </div>
                                     </div>
+                                    <button ref="basicReviewOpenButton" type="button" class="wiz-btn btn-secondary review-basic" aria-describedby="reviewBasicDescription"
+                                            :aria-label="basicReviewLoading ? 'Saving latest changes…' : 'Basic Save &amp; Send'"
+                                            :disabled="isSaving || checkoutBusy || basicReviewLoading || basicReviewSending" @click="openBasicReviewSend">
+                                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+                                        <span><strong>{{ basicReviewLoading ? 'Saving latest changes…' : 'Basic Save &amp; Send' }}</strong>
+                                            <span id="reviewBasicDescription">Send the completed Basic float-plan PDF to one selected notification contact. Your saved Draft will remain available.</span>
+                                        </span>
+                                    </button>
                                 </div>
-                                <button
-                                    ref="basicReviewOpenButton"
-                                    type="button"
-                                    class="wiz-btn btn-secondary w-100 mt-2"
-                                    :disabled="isSaving || checkoutBusy || basicReviewLoading || basicReviewSending"
-                                    @click="openBasicReviewSend">
-                                    {{ basicReviewLoading ? 'Saving latest changes…' : 'Basic Save &amp; Send' }}
-                                </button>
-                                <p class="small text-muted mt-2 mb-0">Send the completed Basic float-plan PDF to one selected notification contact. Your saved Draft will remain available.</p>
 
                                 <section
                                     v-if="basicReviewConfirmationOpen"
@@ -1375,7 +1382,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                         <button type="button" class="wiz-btn wiz-footer-start" :disabled="step === 1 || isSaving" @click="clearStatus(); prevStep($event)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>Back</button>
                         <button type="button" class="wiz-btn is-secondary wiz-footer-middle" v-if="fp.FLOATPLAN.FLOATPLANID && step < totalSteps" :disabled="isSaving" @click="submitPlan">{{ isSaving ? 'Saving…' : 'Save Float Plan' }}</button>
                         <span v-else class="wiz-footer-count">Step {{ step }} of {{ totalSteps }}</span>
-                        <button type="button" class="wiz-btn is-primary wiz-footer-end" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep">{{ nextButtonLabel }}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+                        <button type="button" class="wiz-btn is-primary wiz-footer-end" v-if="step < totalSteps" :disabled="isSaving" @click="nextStep"><span class="wiz-label-sizer" data-size-label="Review Float Plan"><span>{{ nextButtonLabel }}</span></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
                     </footer>
                 </form>
             </div>
@@ -1585,7 +1592,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/maps/leaflet-noaa-waypoint-map.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js?v=20260526-cache-bump"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-wiz02"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261209-save-notice"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/utils.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/state.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/alerts.js?v=20260526-cache-bump"></script>

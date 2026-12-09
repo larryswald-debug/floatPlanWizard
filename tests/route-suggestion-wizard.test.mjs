@@ -11,7 +11,7 @@ const basePlan = {
   DEPARTURE_TIMEZONE: eastern, RETURN_TIMEZONE: eastern
 };
 
-function wizard({ plan = {}, legs = 1, suggest, save, bootstrap }) {
+function wizard({ plan = {}, legs = 1, suggest, save, bootstrap, options = {} }) {
   const window = {
     FPW_BASE: "/fpw", location: {pathname: "/fpw/app/dashboard.cfm", search: ""},
     Api: {suggestFloatPlanReturnTime: suggest, saveFloatPlan: save, getFloatPlanBootstrap: bootstrap}, validate: () => undefined,
@@ -25,12 +25,12 @@ function wizard({ plan = {}, legs = 1, suggest, save, bootstrap }) {
       return {mount: () => instance};
     }}
   };
-  const document = {currentScript: null, getElementById: () => null};
+  const document = {currentScript: null, getElementById: () => null, querySelector: () => null};
   class TestClock extends Date {
     constructor(...args) { super(...(args.length ? args : ["2026-12-01T00:00:00Z"])); }
   }
   vm.runInNewContext(source, {window, document, URLSearchParams, Date: TestClock});
-  const app = window.FloatPlanWizard.init({mountEl: {dataset: {}, innerHTML: "", addEventListener() {}}});
+  const app = window.FloatPlanWizard.init({...options, mountEl: {dataset: {}, innerHTML: "", addEventListener() {}}});
   app.routeDefaults.LEGS = Array.from({length: legs}, (_, index) => ({
     legOrder: index + 1, startName: "Port " + index, endName: "Port " + (index + 1)
   }));
@@ -520,4 +520,94 @@ test("leg note entry counts Unicode characters and preserves text after a paste 
   assert.equal(input.value, note.text);
   assert.equal(input.selectionStart, prefix.length);
   assert.equal(app.noteLength(note.text), 1000);
+});
+
+function navigationWizard(totalSteps, save) {
+  const app = wizard({options: {totalSteps, contactStep: totalSteps - 2}, save});
+  app.memberProfile.hasName = true;
+  app.selectedRescueCenterId = 1;
+  app.fp.CONTACTS = [{CONTACTID: 1}];
+  return app;
+}
+
+for (const totalSteps of [6, 7]) {
+  test(totalSteps + "-step wizard opens only completed steps and makes no extra save", async () => {
+    let saves = 0;
+    const app = navigationWizard(totalSteps, () => { saves++; });
+    for (let current = 1; current <= totalSteps; current++) {
+      assert.equal(app.step, current);
+      for (let target = 1; target <= totalSteps; target++) {
+        assert.equal(app.isStepComplete(target), target < current);
+      }
+      await app.goToCompletedStep(totalSteps);
+      assert.equal(app.step, current);
+      if (current < totalSteps) await app.nextStep();
+    }
+    await app.goToCompletedStep(2);
+    assert.equal(app.step, 2);
+    assert.equal(app.isStepComplete(2), false);
+    await app.goToCompletedStep(totalSteps);
+    assert.equal(app.step, 2);
+    await app.goToCompletedStep(totalSteps - 1);
+    assert.equal(app.step, totalSteps - 1);
+    assert.equal(saves, 0);
+  });
+}
+
+test("reopening at an existing step grants earlier steps only after the profile check", async () => {
+  for (const firstName of ["Lee", ""]) {
+    const app = wizard({
+      options: {planId: 25, startStep: 4},
+      bootstrap: async () => ({FLOATPLAN: basePlan, MEMBER_PROFILE: {FNAME: firstName}})
+    });
+    assert.equal(app.isStepComplete(3), false);
+    app.loadBootstrap();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(app.step, firstName ? 4 : 1);
+    assert.equal(app.isStepComplete(3), Boolean(firstName));
+    assert.equal(app.isStepComplete(4), false);
+  }
+});
+
+test("failed Next does not complete a step and a forward shortcut cannot bypass an invalid intermediate step", async () => {
+  const app = navigationWizard(6);
+  await app.nextStep();
+  await app.nextStep();
+  app.selectedRescueCenterId = 0;
+  await app.nextStep();
+  assert.equal(app.step, 3);
+  await app.goToCompletedStep(1);
+  assert.equal(app.step, 1);
+  assert.equal(app.isStepComplete(3), false);
+  await app.goToCompletedStep(3);
+  assert.equal(app.step, 1);
+
+  app.selectedRescueCenterId = 1;
+  for (let step = 1; step < 5; step++) await app.nextStep();
+  assert.equal(app.step, 5);
+  await app.goToCompletedStep(3);
+  app.selectedRescueCenterId = 0;
+  await app.goToCompletedStep(1);
+  assert.equal(app.step, 1);
+  await app.goToCompletedStep(4);
+  assert.notEqual(app.step, 4);
+  assert.equal(app.getError("RESCUE_AUTHORITY_SELECTION"), "Select a rescue authority.");
+  assert.equal(app.isStepComplete(5), false);
+  app.selectedRescueCenterId = 1;
+  await app.goToCompletedStep(4);
+  assert.equal(app.step, 4);
+});
+
+test("direct navigation ignores a second click and further jumps during an existing transition", async () => {
+  const app = navigationWizard(6);
+  await app.nextStep();
+  await app.nextStep();
+  await app.goToCompletedStep(1, {detail: 2});
+  assert.equal(app.step, 3);
+  app.stepMotion = -1;
+  await app.goToCompletedStep(1);
+  assert.equal(app.step, 3);
+  app.stepMotion = 0;
+  await app.goToCompletedStep(1);
+  assert.equal(app.step, 1);
 });

@@ -10,7 +10,7 @@
     <cfinclude template="../includes/header_styles.cfm">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-itinerary.css?v=20261207-itinerary">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wizard.css?v=20260526-cache-bump">
-    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz02-fade">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261207-wiz04">
 </head>
 <body class="wizard-body fpw-wiz-reference">
 <main class="wiz-overlay">
@@ -30,17 +30,22 @@
             </div>
             <form v-else id="floatplanWizardForm" novalidate @submit.prevent>
                 <div class="wiz-progress" role="list" aria-label="Step progress" :style="{ '--wiz-steps': totalSteps }">
-                    <div v-for="(label, index) in ['Basics', 'Trip Departure', 'People &amp; Safety', 'Passengers &amp; Crew', 'Contacts', 'Trip Itinerary', 'Review']" :key="label" role="listitem" class="wiz-step"
-                         :class="{ 'is-current': step === index + 1, 'is-complete': step > index + 1 }"
-                         :aria-current="step === index + 1 ? 'step' : null">
-                        <span class="wiz-step-number"><template v-if="step > index + 1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></template><template v-else>{{ index + 1 }}</template></span>
-                        <span class="wiz-step-label">{{ label }}</span>
-                        <span class="wiz-step-track" aria-hidden="true"></span>
+                    <div v-for="(label, index) in ['Basics', 'Trip Departure', 'People &amp; Safety', 'Passengers &amp; Crew', 'Contacts', 'Trip Itinerary', 'Review']" :key="label" role="listitem" class="wiz-step-item">
+                        <button type="button" class="wiz-step"
+                                :class="{ 'is-current': step === index + 1, 'is-complete': isStepComplete(index + 1) }"
+                                :aria-label="'Step ' + (index + 1) + ': ' + label + (isStepComplete(index + 1) ? ', completed' : '')"
+                                :aria-current="step === index + 1 ? 'step' : null"
+                                :aria-disabled="!canNavigateToStep(index + 1)" :tabindex="canNavigateToStep(index + 1) ? 0 : -1"
+                                @click="goToCompletedStep(index + 1, $event)">
+                            <span class="wiz-step-number"><template v-if="isStepComplete(index + 1)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></template><template v-else>{{ index + 1 }}</template></span>
+                            <span class="wiz-step-label">{{ label }}</span>
+                            <span class="wiz-step-track" aria-hidden="true"></span>
+                        </button>
                     </div>
                 </div>
                 <transition name="wiz-fade" :css="!!stepMotion" @before-leave="$event.inert = true" @after-enter="stepMotion = 0">
                 <div class="wiz-body" :key="step" :inert="!!stepMotion">
-                    <div class="wiz-body-inner" :class="{ 'is-compact': step <= 3 }">
+                    <div class="wiz-body-inner" :class="{ 'is-compact': step <= 3, 'is-standard': step < totalSteps - 1, 'is-itinerary': step === totalSteps - 1 }">
                         <div v-if="statusMessage" class="alert wizard-alert" :class="statusMessage.ok ? 'alert-success' : 'alert-danger'">
                             {{ statusMessage.message }}
                         </div>
@@ -443,7 +448,7 @@
 
 <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/validate.js"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-wiz02"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/floatplanWizard.js?v=20261207-wiz03"></script>
 
 </body>
 </html>

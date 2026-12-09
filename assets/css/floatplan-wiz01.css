@@ -18,6 +18,17 @@
 .fpw-wiz-reference .wiz-close { margin-left:auto; width:40px; height:40px; display:grid; place-items:center; border:0; background:transparent; color:var(--wiz-muted); border-radius:8px; flex:none; }
 .fpw-wiz-reference .wiz-progress { flex:0 0 auto; display:grid; grid-template-columns:repeat(var(--wiz-steps),minmax(0,1fr)); gap:12px; padding:14px 28px 16px; border-bottom:1px solid var(--wiz-border); min-height:86px; }
 .fpw-wiz-reference .wiz-step { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; color:var(--wiz-muted); font-size:12px; text-align:center; }
+.fpw-wiz-reference .wiz-step-item { display:flex; min-width:0; }
+.fpw-wiz-reference .wiz-progress button.wiz-step {
+  width:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0;
+  appearance:none; background:transparent; font-family:inherit; line-height:inherit;
+  cursor:default; transform:none; transition:none;
+}
+.fpw-wiz-reference .wiz-progress .wiz-step[aria-disabled="false"] { cursor:pointer; }
+.fpw-wiz-reference .wiz-step[aria-disabled="false"]:hover .wiz-step-label {
+  text-decoration:underline; text-underline-offset:0.15em;
+}
+.fpw-wiz-reference .wiz-step:focus-visible { outline:2px solid var(--wiz-teal); outline-offset:2px; }
 .fpw-wiz-reference .wiz-step-number { display:grid; place-items:center; flex:none; width:30px; height:30px; border-radius:50%; background:var(--wiz-inactive); font-size:13px; font-weight:650; }
 .fpw-wiz-reference .wiz-step-track { height:3px; border-radius:3px; width:100%; background:#293b48; }
 .fpw-wiz-reference .wiz-step.is-complete .wiz-step-number { background:var(--wiz-completed); color:var(--wiz-teal); }
@@ -105,9 +116,20 @@
  .fpw-wiz-reference .wiz-time-value { font-size:13px; }
  .fpw-wiz-reference .wiz-info { padding:12px; font-size:12px; }
 }
-/* Keep the full two-leg itinerary visible at the reference desktop height. */
 @media (min-width: 701px) {
- .fpw-wiz-reference .wiz-body-inner:not(.is-compact) { padding:20px 32px; }
+ .fpw-wiz-reference .wiz-dialog { width:min(92vw, 1040px); }
+ .fpw-wiz-reference .wiz-body { scrollbar-gutter:stable both-edges; }
+ .fpw-wiz-reference .wiz-body-inner { --wiz-content-width:720px; padding-inline:24px; }
+ .fpw-wiz-reference .wiz-body-inner:not(.is-compact) { padding-block:20px; }
+ .fpw-wiz-reference .wiz-body-inner > :is(section, .wizard-alert) {
+   width:100%; max-width:var(--wiz-content-width); min-width:0; margin-inline:auto;
+ }
+ .fpw-wiz-reference .wiz-body-inner.is-standard { justify-content:flex-start; }
+ .fpw-wiz-reference .is-standard > section { margin-block:auto; }
+ .fpw-wiz-reference .wiz-body-inner:not(.is-itinerary) .wiz-wide-head { justify-content:center; text-align:center; }
+ .fpw-wiz-reference .is-standard > .wiz-wide > p.small.text-muted { text-align:center; }
+ :is(.fpw-wiz-reference, #floatPlanWizardModal) .wiz-wide-head .wiz-title { font-size:28px !important; }
+ /* Keep the full two-leg itinerary visible at the reference desktop height. */
  .fpw-wiz-reference .wiz-wide-head { margin-bottom:12px; }
  .fpw-wiz-reference .wiz-wide-head .wiz-subtitle { margin-top:4px; }
  .fpw-wiz-reference .wiz-wide > .wiz-info { padding:10px 14px; }
@@ -115,6 +137,9 @@
  .fpw-wiz-reference .wiz-leg-head { padding:12px 18px; gap:6px; }
  .fpw-wiz-reference .wiz-times { padding-top:0; }
  .fpw-wiz-reference .wiz-return { padding:12px 18px; margin-top:12px; }
+}
+@media (width > 768px) {
+ #floatPlanWizardModal .is-standard .fpw-manifest { align-items:stretch; }
 }
 @media (min-width: 701px) and (max-width: 1000px) {
  .fpw-wiz-reference .wiz-times { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -152,7 +177,71 @@ body.fpw-wiz-reference > main.wiz-overlay { width: auto; margin: 0; }
 /* The keyed step bodies share one cell while Vue enters and leaves them together. */
 .fpw-wiz-reference .wiz-body { grid-area: 2 / 1; }
 .fpw-wiz-reference .wiz-footer { grid-row: 3; }
+
+/* Center one form frame in the available space. Its top is independent of the active form's height. */
+#floatPlanWizardModal .wiz-body.has-form-frame {
+  display: grid;
+  grid-template-rows: 1fr min(100%, 35rem) 1fr;
+}
+#floatPlanWizardModal .has-form-frame > .wiz-body-inner {
+  grid-row: 2;
+  min-height: 0;
+  justify-content: flex-start;
+  align-items: center;
+}
+#floatPlanWizardModal .has-form-frame > .wiz-body-inner > section {
+  flex: none;
+  width: 100%;
+  max-width: var(--wiz-content-width, 100%);
+  margin: 0 auto;
+}
+/* Reserve the label's space as the current step and the Next caption change. */
+#floatPlanWizardModal .wiz-label-sizer { display: grid; min-width: 0; }
+#floatPlanWizardModal .wiz-label-sizer > span,
+#floatPlanWizardModal .wiz-label-sizer::before { grid-area: 1 / 1; }
+#floatPlanWizardModal .wiz-label-sizer::before {
+  content: attr(data-size-label);
+  visibility: hidden;
+}
+#floatPlanWizardModal .wiz-step-label::before { font-weight: 650; }
+
+/* A save notice occupies its original alert space even when the step is scrolled. */
+#floatPlanWizardModal #floatplanWizardForm:has(> .wiz-save-slot) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+#floatPlanWizardModal .wiz-save-slot {
+  grid-row: 2;
+  min-height: 0;
+  padding-block: 8px 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+#floatPlanWizardModal .wiz-save-slot ~ .wiz-body { grid-row: 3; }
+#floatPlanWizardModal .wiz-save-slot ~ .wiz-footer { grid-row: 4; }
+#floatPlanWizardModal #floatplanWizardForm .wiz-save-slot ~ .wiz-body > .wiz-body-inner { padding-top: 0; }
+#floatPlanWizardModal .is-review .wiz-save-slot {
+  --wiz-content-width: none;
+  padding: 8px 18px 0;
+  scrollbar-gutter: auto;
+}
+@media (min-width: 701px) {
+  #floatPlanWizardModal .wiz-save-slot { scrollbar-gutter: stable both-edges; }
+}
+@media (max-width: 700px) {
+  #floatPlanWizardModal .is-review .wiz-save-slot { padding-inline: 8px; }
+}
+#floatPlanWizardModal .wiz-save-notice { display: grid; margin-bottom: 6px; }
+#floatPlanWizardModal .wiz-save-notice::before,
+#floatPlanWizardModal .wiz-save-notice > span { grid-area: 1 / 1; }
+#floatPlanWizardModal .wiz-save-notice::before {
+  content: attr(data-saved-text);
+  visibility: hidden;
+}
+#floatPlanWizardModal .wiz-save-notice.is-empty { visibility: hidden; }
+#floatPlanWizardModal .wiz-save-notice.is-empty,
+#floatPlanWizardModal .wiz-save-notice.is-fading { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
+  #floatPlanWizardModal .wiz-save-notice.is-fading { transition: opacity 500ms linear; }
   .fpw-wiz-reference .wiz-fade-enter-active { animation: fpw-wiz-fade 300ms ease-in-out both; }
   .fpw-wiz-reference .wiz-fade-leave-active { animation: fpw-wiz-fade 300ms ease-in-out reverse both; }
 }

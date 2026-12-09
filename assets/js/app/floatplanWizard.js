@@ -992,6 +992,8 @@
 
   function createWizardApp(options) {
     options = options || {};
+    var disposed = false;
+    var saveNoticeTimer = null;
     var onSaved = options.onSaved;
     var onDeleted = options.onDeleted;
     var initialMemberAccess = options.memberAccess && typeof options.memberAccess === "object"
@@ -1031,6 +1033,7 @@
 
         step: initialStep,
         stepMotion: 0,
+        completedThrough: 0,
         totalSteps: totalSteps,
         isLoading: true,
         isSaving: false,
@@ -1042,6 +1045,7 @@
         basicReviewSelectedContactId: 0,
         basicReviewIdempotencyKey: "",
         statusMessage: null,
+        savedStatusText: "Float plan saved successfully.",
         memberAccess: initialMemberAccess,
         memberProfile: { fName: "", lName: "", displayName: "", hasName: false },
         memberFirstName: "",
@@ -1067,6 +1071,7 @@
         NA_RESCUE_CENTER_ID: NA_RESCUE_CENTER_ID,
         rescueCenterSyncing: false,
         pdfPreviewUrl: "",
+        pdfPreviewBlob: null,
         pdfPreviewObjectUrl: "",
         pdfPreviewLoading: false,
         pdfPreviewError: "",
@@ -1335,6 +1340,9 @@
       },
       nextButtonLabel: function () {
         return this.step === this.totalSteps - 1 ? "Review Float Plan" : "Next";
+      },
+      navigationBusy: function () {
+        return !!(this.stepMotion || this.isSaving || this.checkoutBusy || this.basicReviewSending || this.basicReviewLoading);
       }
     },
 
@@ -1463,9 +1471,9 @@
         return false;
       },
 
-      validateStepsThrough: function (targetStep) {
+      validateStepsThrough: function (targetStep, firstStep = 1) {
         var lastStep = Math.min(numeric(targetStep), this.totalSteps);
-        for (var stepNumber = 1; stepNumber <= lastStep; stepNumber++) {
+        for (var stepNumber = firstStep; stepNumber <= lastStep; stepNumber++) {
           if (!this.validateStep(stepNumber)) {
             if (this.step !== stepNumber) {
               this.step = stepNumber;
@@ -1836,16 +1844,30 @@
         return state.pending;
       },
 
-      moveOneStep: function (direction) {
-        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
-          this.stepMotion = direction;
-        }
-        this.step += direction;
+      isStepComplete: function (stepNumber) {
+        return Number.isInteger(stepNumber) && stepNumber > 0 && stepNumber <= this.completedThrough && stepNumber !== this.step;
       },
 
-      nextStep: async function (event) {
+      canNavigateToStep: function (stepNumber) {
+        return this.isStepComplete(stepNumber) && !this.navigationBusy;
+      },
+
+      goToCompletedStep: function (stepNumber, event) {
+        if (!this.canNavigateToStep(stepNumber)) return;
+        if (stepNumber < this.step) return this.prevStep(event, stepNumber);
+        return this.nextStep(event, stepNumber);
+      },
+
+      moveToStep: function (targetStep) {
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+          this.stepMotion = targetStep > this.step ? 1 : -1;
+        }
+        this.step = targetStep;
+      },
+
+      nextStep: async function (event, targetStep = this.step + 1) {
         if (event && event.detail > 1) return;
-        if (this.stepMotion || this.isSaving || this.checkoutBusy || this.basicReviewSending || this.basicReviewLoading) return;
+        if (this.navigationBusy) return;
         if (this.step >= this.totalSteps) {
           return;
         }
@@ -1853,6 +1875,7 @@
         if (!this.validateStep(this.step)) {
           return;
         }
+        if (targetStep > this.step + 1 && !this.validateStepsThrough(targetStep - 1, this.step + 1)) return;
         var saveDelaysForPreview = this.step === this.totalSteps - 1 && this.hasDelayScheduleToSave;
         if (saveDelaysForPreview) {
           this.isSaving = true;
@@ -1865,31 +1888,46 @@
             this.isSaving = false;
           }
         }
-        this.moveOneStep(1);
+        this.completedThrough = Math.max(this.completedThrough, targetStep - 1);
+        this.moveToStep(targetStep);
         this.clearStatus();
-        if (saveDelaysForPreview) this.loadPdfPreview();
+        if (saveDelaysForPreview || (this.returnSurface === "dashboard_modal" && targetStep === this.totalSteps &&
+            !this.pdfPreviewBlob && !this.pdfPreviewLoading)) this.loadPdfPreview();
       },
 
-      prevStep: function (event) {
+      prevStep: function (event, targetStep = this.step - 1) {
         if (event && event.detail > 1) return;
         if (this.step > 1 && !this.stepMotion && !this.isSaving) {
-          this.moveOneStep(-1);
+          this.moveToStep(targetStep);
           this.clearStatus();
         }
       },
 
-      setStatus: function (message, ok) {
-        if (!message) {
-          this.statusMessage = null;
-          return;
-        }
+      setStatus: function (message, ok, savePhase) {
+        this.clearStatus();
+        if (!message || disposed) return;
         this.statusMessage = {
           ok: ok !== false,
-          message: message
+          message: message,
+          saveNotice: !!savePhase && returnSurface === "dashboard_modal"
         };
+        if (savePhase === "saved" && this.statusMessage.saveNotice) {
+          saveNoticeTimer = window.setTimeout(() => {
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+              this.clearStatus();
+              return;
+            }
+            this.statusMessage.fading = true;
+            saveNoticeTimer = window.setTimeout(() => this.clearStatus(), 500);
+          }, 3000);
+        }
       },
 
       clearStatus: function () {
+        if (saveNoticeTimer !== null) {
+          window.clearTimeout(saveNoticeTimer);
+          saveNoticeTimer = null;
+        }
         this.statusMessage = null;
       },
 
@@ -2078,6 +2116,7 @@
       },
 
       loadPdfPreview: function () {
+        if (disposed) return;
         var self = this;
         var requestId = ++this.pdfPreviewRequestId;
         var planId = this.getPlanId();
@@ -2123,8 +2162,12 @@
           })
           .then(function (pdfBlob) {
             if (requestId !== self.pdfPreviewRequestId) return;
-            self.pdfPreviewObjectUrl = window.URL.createObjectURL(pdfBlob);
-            self.pdfPreviewUrl = self.pdfPreviewObjectUrl;
+            if (self.returnSurface === "dashboard_modal") {
+              self.pdfPreviewBlob = pdfBlob;
+            } else {
+              self.pdfPreviewObjectUrl = window.URL.createObjectURL(pdfBlob);
+              self.pdfPreviewUrl = self.pdfPreviewObjectUrl;
+            }
             self.pdfPreviewLoading = false;
           })
           .catch(function (err) {
@@ -2137,6 +2180,7 @@
       },
 
       releasePdfPreviewObjectUrl: function () {
+        this.pdfPreviewBlob = null;
         if (this.pdfPreviewObjectUrl && window.URL && typeof window.URL.revokeObjectURL === "function") {
           window.URL.revokeObjectURL(this.pdfPreviewObjectUrl);
         }
@@ -2290,6 +2334,7 @@
             }
             self.requestRouteReturnSuggestion();
             if (self.memberNameRequired && !self.hasCommittedPremiumSend) self.step = 1;
+            self.completedThrough = self.step - 1;
             if (self.step === self.totalSteps) {
               self.loadPdfPreview();
             }
@@ -2331,6 +2376,14 @@
       }
       ,
       applySaveResponse: function (response) {
+        if (this.returnSurface === "dashboard_modal" && this.step !== this.totalSteps &&
+            (this.pdfPreviewBlob || this.pdfPreviewLoading)) {
+          // A save on an earlier step supersedes its previously generated preview.
+          this.pdfPreviewRequestId += 1;
+          this.releasePdfPreviewObjectUrl();
+          this.pdfPreviewUrl = "";
+          this.pdfPreviewLoading = false;
+        }
         var savedWaypoints = sortByOrder(
           toArray(response.PLAN_WAYPOINTS)
             .map(normalizeWaypointSelection)
@@ -2395,12 +2448,12 @@
           return;
         }
         this.isSaving = true;
-        this.setStatus("Saving your float plan…", true);
+        this.setStatus("Saving your float plan…", true, "saving");
 
         return this.saveCurrentPlan()
         .then(function (response) {
           self.applySaveResponse(response);
-          self.setStatus("Float plan saved successfully.", true);
+          self.setStatus(self.savedStatusText, true, "saved");
           self.isSaving = false;
           if (self.step === self.totalSteps) {
             self.loadPdfPreview();
@@ -2738,6 +2791,8 @@
     },
 
     beforeUnmount: function () {
+      disposed = true;
+      this.clearStatus();
       this.routeReturnSuggestion.requestId += 1;
       this.pdfPreviewRequestId += 1;
       this.releasePdfPreviewObjectUrl();
@@ -2754,6 +2809,13 @@
       }
     }
   });
+    if (returnSurface === "dashboard_modal") {
+      app.component("review-pdf-viewer", Vue.defineAsyncComponent({
+        loader: function () { return import("./reviewPdfViewer.js?v=20261208-review-r1"); },
+        loadingComponent: { template: '<p class="review-notice" role="status">Loading PDF preview…</p>' },
+        errorComponent: { template: '<p class="alert alert-warning" role="alert">Unable to load the PDF viewer.</p>' }
+      }));
+    }
     return app;
   }
 
