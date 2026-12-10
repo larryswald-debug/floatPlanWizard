@@ -6573,6 +6573,16 @@
     if (utils.ensureAlertModal) {
       utils.ensureAlertModal();
     }
+    document.querySelectorAll(".fpw-asset-modal").forEach(function (modal) {
+      modal.addEventListener("show.bs.modal", function () {
+        var openerId = document.activeElement.id;
+        modal.addEventListener("hidden.bs.modal", function () {
+          // A successful save can replace the Edit button when the list refreshes.
+          var opener = document.getElementById(openerId) || document.getElementById(modal.dataset.assetAdd);
+          if (opener && !document.querySelector(".modal.show")) opener.focus({ preventScroll: true });
+        }, { once: true });
+      });
+    });
     bindQuickActions();
     bindWeatherPreviewActions();
     bindNextStepsActions();

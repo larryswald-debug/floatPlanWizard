@@ -6778,6 +6778,60 @@ body.dashboard-body[data-fpw-page="dashboard"] h3:not(:where(.fpw-site-header *)
   font-style: italic;
 }
 
+/* Single-form dashboard dialogs use the vessel wizard's controls and header. */
+.fpw-asset-modal.fpw-wiz-reference .wiz-dialog {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+}
+.fpw-asset-modal.fpw-wiz-reference .wiz-header {
+  min-height: 56px;
+  padding-block: 7px;
+  justify-content: flex-start;
+}
+.fpw-asset-modal .fpw-asset-cancel {
+  margin-left: auto;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--wiz-muted);
+}
+.fpw-asset-modal.fpw-wiz-reference .wiz-close {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  filter: none;
+  opacity: 1;
+}
+.fpw-asset-modal.fpw-wiz-reference .wiz-body {
+  flex: 0 1 auto;
+  padding: 20px 24px;
+}
+.fpw-asset-modal .wiz-body form { max-width: 720px; margin-inline: auto; }
+.fpw-asset-modal .wiz-body form > :last-child { margin-bottom: 0 !important; }
+.fpw-asset-modal.fpw-wiz-reference .wiz-control { display: block; }
+.fpw-asset-modal .waypoint-map-frame {
+  color-scheme: normal;
+  color: var(--fpw-dashboard-text);
+}
+.fpw-asset-modal.fpw-wiz-reference .wiz-footer { min-height: 50px; padding-block: 6px; }
+.fpw-asset-modal .wiz-footer .wiz-footer-middle {
+  grid-column: 2;
+  margin: 0;
+  min-height: 36px;
+  padding-block: 5px;
+}
+body:has(.fpw-asset-modal.show) > .modal-backdrop.show:last-of-type {
+  background-color: #03090f;
+  opacity: .76;
+}
+@media (max-width: 700px) {
+  .fpw-asset-modal.fpw-wiz-reference .wiz-body { padding: 16px; }
+  .fpw-asset-modal .wiz-footer .wiz-footer-middle,
+  .fpw-asset-modal .fpw-asset-cancel,
+  .fpw-asset-modal.fpw-wiz-reference .wiz-close { min-height: 44px; }
+}
+
 .waypoint-map-frame {
   height: 360px;
   width: 100%;

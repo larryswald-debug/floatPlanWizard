@@ -25,7 +25,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css">
-<link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/dashboard-console.css?v=20261128-layout-pilots">
+<link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/dashboard-console.css?v=20261210-asset-dialogs">
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/help-tour.css?v=20260526-cache-bump">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261209-form-alignment">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-review.css?v=20261209-form-alignment">
@@ -440,155 +440,159 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
     </div>
 </div>
 
-<div class="modal fade" id="passengerModal" tabindex="-1" aria-labelledby="passengerModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content dashboard-card">
-            <div class="modal-header card-header">
-                <h5 class="modal-title card-title" id="passengerModalLabel">Passenger/Crew</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="modal fade fpw-wiz-reference fpw-asset-modal" data-asset-add="addPassengerBtn" id="passengerModal" tabindex="-1" aria-labelledby="passengerModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content wiz-dialog">
+            <div class="modal-header wiz-header">
+                <span class="wiz-brand-icon" aria-hidden="true"><img src="<cfoutput>#request.fpwBase#</cfoutput>/assets/images/navigation/icon-user.svg" width="25" height="25" alt=""></span>
+                <h5 class="modal-title wiz-header-title" id="passengerModalLabel">Passenger/Crew</h5>
+                <button type="button" class="fpw-asset-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-close wiz-close" data-bs-dismiss="modal" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
-            <div class="modal-body card-body">
+            <div class="modal-body wiz-body">
                 <form id="passengerForm" novalidate>
                     <input type="hidden" id="passengerId" value="0">
                     <div class="mb-3">
-                        <label class="form-label" for="passengerName">Name *</label>
-                        <input type="text" class="form-control" id="passengerName" required>
+                        <label class="form-label wiz-label" for="passengerName">Name *</label>
+                        <input type="text" class="form-control wiz-control" id="passengerName" required>
                         <div class="invalid-feedback" id="passengerNameError"></div>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label" for="passengerPhone">Phone</label>
-                            <input type="text" class="form-control" id="passengerPhone">
+                            <label class="form-label wiz-label" for="passengerPhone">Phone</label>
+                            <input type="text" class="form-control wiz-control" id="passengerPhone">
                             <div class="invalid-feedback" id="passengerPhoneError"></div>
                         </div>
                         <div class="col-md-3 mb-3">
-                            <label class="form-label" for="passengerAge">Age</label>
-                            <input type="text" class="form-control" id="passengerAge">
+                            <label class="form-label wiz-label" for="passengerAge">Age</label>
+                            <input type="text" class="form-control wiz-control" id="passengerAge">
                         </div>
                         <div class="col-md-3 mb-3">
-                            <label class="form-label" for="passengerGender">Gender</label>
-                            <input type="text" class="form-control" id="passengerGender">
+                            <label class="form-label wiz-label" for="passengerGender">Gender</label>
+                            <input type="text" class="form-control wiz-control" id="passengerGender">
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" for="passengerNotes">Notes</label>
-                        <textarea class="form-control" id="passengerNotes" rows="2"></textarea>
+                        <label class="form-label wiz-label" for="passengerNotes">Notes</label>
+                        <textarea class="form-control wiz-control" id="passengerNotes" rows="2"></textarea>
                     </div>
                 </form>
             </div>
-            <div class="modal-footer card-footer">
-                <button type="button" class="btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn-primary" id="savePassengerBtn">Save Passenger</button>
+            <div class="modal-footer wiz-footer">
+                <button type="button" class="wiz-btn is-secondary wiz-footer-middle" id="savePassengerBtn">Save Passenger</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="operatorModal" tabindex="-1" aria-labelledby="operatorModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content dashboard-card">
-            <div class="modal-header card-header">
-                <h5 class="modal-title card-title" id="operatorModalLabel">Operator</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="modal fade fpw-wiz-reference fpw-asset-modal" data-asset-add="addOperatorBtn" id="operatorModal" tabindex="-1" aria-labelledby="operatorModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content wiz-dialog">
+            <div class="modal-header wiz-header">
+                <span class="wiz-brand-icon" aria-hidden="true"><img src="<cfoutput>#request.fpwBase#</cfoutput>/assets/images/navigation/icon-user.svg" width="25" height="25" alt=""></span>
+                <h5 class="modal-title wiz-header-title" id="operatorModalLabel">Operator</h5>
+                <button type="button" class="fpw-asset-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-close wiz-close" data-bs-dismiss="modal" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
-            <div class="modal-body card-body">
+            <div class="modal-body wiz-body">
                 <form id="operatorForm" novalidate>
                     <input type="hidden" id="operatorId" value="0">
                     <div class="mb-3">
-                        <label class="form-label" for="operatorName">Name *</label>
-                        <input type="text" class="form-control" id="operatorName" required>
+                        <label class="form-label wiz-label" for="operatorName">Name *</label>
+                        <input type="text" class="form-control wiz-control" id="operatorName" required>
                         <div class="invalid-feedback" id="operatorNameError"></div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" for="operatorPhone">Phone</label>
-                        <input type="text" class="form-control" id="operatorPhone">
+                        <label class="form-label wiz-label" for="operatorPhone">Phone</label>
+                        <input type="text" class="form-control wiz-control" id="operatorPhone">
                         <div class="invalid-feedback" id="operatorPhoneError"></div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" for="operatorNotes">Notes</label>
-                        <textarea class="form-control" id="operatorNotes" rows="2"></textarea>
+                        <label class="form-label wiz-label" for="operatorNotes">Notes</label>
+                        <textarea class="form-control wiz-control" id="operatorNotes" rows="2"></textarea>
                     </div>
                 </form>
             </div>
-            <div class="modal-footer card-footer">
-                <button type="button" class="btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn-primary" id="saveOperatorBtn">Save Operator</button>
+            <div class="modal-footer wiz-footer">
+                <button type="button" class="wiz-btn is-secondary wiz-footer-middle" id="saveOperatorBtn">Save Operator</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="waypointModal" tabindex="-1" aria-labelledby="waypointModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content dashboard-card">
-            <div class="modal-header card-header">
-                <h5 class="modal-title card-title" id="waypointModalLabel">Waypoint</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="modal fade fpw-wiz-reference fpw-asset-modal" data-asset-add="addWaypointBtn" id="waypointModal" tabindex="-1" aria-labelledby="waypointModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content wiz-dialog">
+            <div class="modal-header wiz-header">
+                <span class="wiz-brand-icon" aria-hidden="true"><img src="<cfoutput>#request.fpwBase#</cfoutput>/assets/images/navigation/icon-pin.svg" width="25" height="25" alt=""></span>
+                <h5 class="modal-title wiz-header-title" id="waypointModalLabel">Waypoint</h5>
+                <button type="button" class="fpw-asset-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-close wiz-close" data-bs-dismiss="modal" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
-            <div class="modal-body card-body">
+            <div class="modal-body wiz-body">
                 <form id="waypointForm" novalidate>
                     <input type="hidden" id="waypointId" value="0">
                     <div id="waypointMap" class="waypoint-map-frame"></div>
                     <div class="small text-muted mt-1">Tip: drag the marker or click the map to reposition.</div>
                     <div class="mb-3 mt-3">
-                        <label class="form-label" for="waypointName">Name *</label>
-                        <input type="text" class="form-control" id="waypointName" maxlength="45" required>
+                        <label class="form-label wiz-label" for="waypointName">Name *</label>
+                        <input type="text" class="form-control wiz-control" id="waypointName" maxlength="45" required>
                         <div class="invalid-feedback" id="waypointNameError"></div>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label" for="waypointLatitude">Latitude</label>
-                            <input type="text" class="form-control" id="waypointLatitude">
+                            <label class="form-label wiz-label" for="waypointLatitude">Latitude</label>
+                            <input type="text" class="form-control wiz-control" id="waypointLatitude">
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="form-label" for="waypointLongitude">Longitude</label>
-                            <input type="text" class="form-control" id="waypointLongitude">
+                            <label class="form-label wiz-label" for="waypointLongitude">Longitude</label>
+                            <input type="text" class="form-control wiz-control" id="waypointLongitude">
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" for="waypointNotes">Notes</label>
-                        <textarea class="form-control" id="waypointNotes" rows="2"></textarea>
+                        <label class="form-label wiz-label" for="waypointNotes">Notes</label>
+                        <textarea class="form-control wiz-control" id="waypointNotes" rows="2"></textarea>
                     </div>
                 </form>
             </div>
-            <div class="modal-footer card-footer">
-                <button type="button" class="btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn-primary" id="saveWaypointBtn">Save Waypoint</button>
+            <div class="modal-footer wiz-footer">
+                <button type="button" class="wiz-btn is-secondary wiz-footer-middle" id="saveWaypointBtn">Save Waypoint</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="contactModal" tabindex="-1" aria-labelledby="contactModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content dashboard-card">
-            <div class="modal-header card-header">
-                <h5 class="modal-title card-title" id="contactModalLabel">Contact</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="modal fade fpw-wiz-reference fpw-asset-modal" data-asset-add="addContactBtn" id="contactModal" tabindex="-1" aria-labelledby="contactModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content wiz-dialog">
+            <div class="modal-header wiz-header">
+                <span class="wiz-brand-icon" aria-hidden="true"><img src="<cfoutput>#request.fpwBase#</cfoutput>/assets/images/navigation/icon-user.svg" width="25" height="25" alt=""></span>
+                <h5 class="modal-title wiz-header-title" id="contactModalLabel">Contact</h5>
+                <button type="button" class="fpw-asset-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-close wiz-close" data-bs-dismiss="modal" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
-            <div class="modal-body card-body">
+            <div class="modal-body wiz-body">
                 <form id="contactForm" novalidate>
                     <input type="hidden" id="contactId" value="0">
                     <div class="mb-3">
-                        <label class="form-label" for="contactName">Name *</label>
-                        <input type="text" class="form-control" id="contactName" required>
+                        <label class="form-label wiz-label" for="contactName">Name *</label>
+                        <input type="text" class="form-control wiz-control" id="contactName" required>
                         <div class="invalid-feedback" id="contactNameError"></div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" for="contactPhone">Phone *</label>
-                        <input type="text" class="form-control" id="contactPhone" required pattern="^\+?1?\s*(?:\(\d{3}\)|\d{3})[\s.\-]?\d{3}[\s.\-]?\d{4}$" title="Use a valid US phone number">
+                        <label class="form-label wiz-label" for="contactPhone">Phone *</label>
+                        <input type="text" class="form-control wiz-control" id="contactPhone" required pattern="^\+?1?\s*(?:\(\d{3}\)|\d{3})[\s.\-]?\d{3}[\s.\-]?\d{4}$" title="Use a valid US phone number">
                         <div class="invalid-feedback" id="contactPhoneError"></div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" for="contactEmail">Email *</label>
-                        <input type="email" class="form-control" id="contactEmail" required>
+                        <label class="form-label wiz-label" for="contactEmail">Email *</label>
+                        <input type="email" class="form-control wiz-control" id="contactEmail" required>
                         <div class="invalid-feedback" id="contactEmailError"></div>
                     </div>
                 </form>
             </div>
-            <div class="modal-footer card-footer">
-                <button type="button" class="btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn-primary" id="saveContactBtn">Save Contact</button>
+            <div class="modal-footer wiz-footer">
+                <button type="button" class="wiz-btn is-secondary wiz-footer-middle" id="saveContactBtn">Save Contact</button>
             </div>
         </div>
     </div>
@@ -1629,7 +1633,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/onboarding.js?v=20261001-auth-overview"></script>
 
 <!-- Dashboard-specific JS -->
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard.js?v=20261115-bahamas-full-rollback"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard.js?v=20261210-asset-modals"></script>
 
 </body>
 </html>
