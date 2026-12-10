@@ -29,6 +29,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/help-tour.css?v=20260526-cache-bump">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-wiz01.css?v=20261209-form-alignment">
     <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/floatplan-review.css?v=20261209-form-alignment">
+    <link rel="stylesheet" href="<cfoutput>#request.fpwBase#</cfoutput>/assets/css/vessel-wizard.css?v=20261209-vessel-step-save">
 </head>
 <body class="dashboard-body" data-fpw-page="dashboard" data-fpw-layout="workspace" data-auth-wait-for-continue="<cfoutput>#request.fpwAuthWaitForContinue ? 'true' : 'false'#</cfoutput>" data-auth-overview="<cfoutput>#request.fpwAuthOverview ? 'true' : 'false'#</cfoutput>" data-auth-handoff="<cfoutput>#encodeForHTMLAttribute(serializeJSON(request.fpwAuthHandoff))#</cfoutput>" data-auth-created="<cfoutput>#len(request.fpwAuthCreatedEmail) ? 'true' : 'false'#</cfoutput>" data-recovery-intent="<cfoutput>#encodeForHtmlAttribute(serializeJSON(fpwRecoveryIntent))#</cfoutput>" data-recovery-login-url="<cfoutput>#encodeForHtmlAttribute(fpwRecoveryLoginUrl)#</cfoutput>">
 
@@ -594,13 +595,27 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 </div>
 
 <div class="modal fade" id="vesselModal" tabindex="-1" aria-labelledby="vesselModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content dashboard-card">
-            <div class="modal-header card-header">
-                <h5 class="modal-title card-title" id="vesselModalLabel">Vessel</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable wiz-overlay">
+        <div class="modal-content dashboard-card wiz-dialog">
+            <div class="modal-header card-header wiz-header">
+                <span class="wiz-brand-icon vessel-wizard-only"><img src="<cfoutput>#request.fpwBase#</cfoutput>/assets/images/navigation/icon-boat-vessel.svg" width="25" height="25" alt=""></span>
+                <div>
+                    <h5 class="modal-title card-title wiz-header-title" id="vesselModalLabel">Vessel</h5>
+                    <div class="wiz-header-sub vessel-wizard-only" id="vesselWizardSubtitle"><span>Set up your vessel</span><span id="vesselSaveNotice" role="status" aria-atomic="true"></span></div>
+                </div>
+                <button type="button" class="vessel-wizard-only vessel-wizard-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-close wiz-close" data-bs-dismiss="modal" aria-label="Close"><svg class="vessel-wizard-only" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
-            <div class="modal-body card-body">
+            <div id="vesselWizardProgress" class="wiz-progress vessel-wizard-only" role="list" aria-label="Step progress"></div>
+            <template id="vesselWizardStepMarker">
+                <div class="wiz-step-item" role="listitem">
+                    <button type="button" class="wiz-step">
+                        <span class="wiz-step-number" aria-hidden="true"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg></span>
+                        <span class="wiz-step-label"><span></span></span><span class="wiz-step-track" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </template>
+            <div class="modal-body card-body wiz-body">
                 <form id="vesselForm" novalidate>
                     <input type="hidden" id="vesselId" value="0">
 
@@ -805,9 +820,12 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
                     </fieldset>
                 </form>
             </div>
-            <div class="modal-footer card-footer">
-                <button type="button" class="btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn-primary" id="saveVesselBtn">Save Vessel</button>
+            <div class="modal-footer card-footer wiz-footer">
+                <button type="button" class="btn-secondary vessel-edit-only" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="wiz-btn wiz-footer-start vessel-wizard-only" id="vesselWizardBack"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7 7-7-7 7-7"/></svg>Back</button>
+                <span class="visually-hidden vessel-wizard-only" id="vesselWizardCount"></span>
+                <button type="button" class="wiz-btn is-secondary wiz-footer-middle" id="saveVesselBtn" data-size-label="Save Float Plan"><span>Save Vessel</span></button>
+                <button type="button" class="wiz-btn is-primary wiz-footer-end vessel-wizard-only" id="vesselWizardNext">Next<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
             </div>
         </div>
     </div>
@@ -1597,7 +1615,7 @@ request.fpwAuthCreatedEmail=fpwAuthContinuations.takeCreatedNotice(fpwRequireAut
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/state.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/alerts.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/floatplans.js?v=20260801-single-trip-expired"></script>
-<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/vessels.js?v=20260831-vessel-profile-fields"></script>
+<script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/vessels.js?v=20261209-vessel-step-save"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/contacts.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/passengers.js?v=20260526-cache-bump"></script>
 <script src="<cfoutput>#request.fpwBase#</cfoutput>/assets/js/app/dashboard/operators.js?v=20260526-cache-bump"></script>

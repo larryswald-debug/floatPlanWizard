@@ -33,6 +33,9 @@
   var removeVesselImageBtn = null;
   var vesselImageError = null;
   var vesselSaveBtn = null;
+  var vesselSaveNotice = null;
+  var vesselSaveNoticeTimer = null;
+  var vesselWizardSession = 0;
   var vesselNameError = null;
   var vesselTypeError = null;
   var vesselLengthError = null;
@@ -47,6 +50,99 @@
   var vesselCurrentImage = null;
   var vesselImageRemoveRequested = false;
   var vesselImagePreviewObjectUrl = "";
+  var vesselSteps = [];
+  var vesselStep = 0;
+  var vesselCompletedThrough = 0;
+
+  function initVesselWizard() {
+    var progress = document.getElementById("vesselWizardProgress");
+    var template = document.getElementById("vesselWizardStepMarker");
+    vesselSteps = Array.from(vesselFormEl.querySelectorAll(":scope > fieldset")).map(function (panel, index) {
+      var title = panel.querySelector("legend");
+      var item = template.content.firstElementChild.cloneNode(true);
+      var button = item.querySelector("button");
+      var label = title.textContent.trim();
+      panel.id = "vesselWizardStep" + (index + 1);
+      title.classList.add("wiz-title");
+      button.setAttribute("aria-controls", panel.id);
+      button.querySelector(".wiz-step-number > span").textContent = index + 1;
+      button.querySelector(".wiz-step-label > span").textContent = label;
+      button.querySelector(".wiz-step-label").dataset.label = label;
+      button.addEventListener("click", function () { navigateVesselStep(index); });
+      progress.appendChild(item);
+      return { panel: panel, title: title, label: label, button: button };
+    });
+    progress.style.setProperty("--wiz-steps", vesselSteps.length);
+    vesselFormEl.querySelectorAll(".form-control, .form-select").forEach(function (input) { input.classList.add("wiz-control"); });
+    vesselFormEl.querySelectorAll(".form-label").forEach(function (label) { label.classList.add("wiz-label"); });
+    document.getElementById("vesselWizardBack").addEventListener("click", function () { navigateVesselStep(vesselStep - 1); });
+    document.getElementById("vesselWizardNext").addEventListener("click", function () { navigateVesselStep(vesselStep + 1); });
+  }
+
+  function showVesselStep(index, animate, focusHeading) {
+    var previous = vesselSteps[vesselStep].panel;
+    var current = vesselSteps[index];
+    vesselStep = index;
+    vesselSteps.forEach(function (step, i) {
+      var active = i === index;
+      var completed = !active && i < vesselCompletedThrough;
+      step.panel.hidden = !active;
+      step.panel.inert = false;
+      step.panel.classList.remove("wiz-fade-leave-active", "wiz-fade-enter-active");
+      step.button.classList.toggle("is-current", active);
+      step.button.classList.toggle("is-complete", completed);
+      step.button.disabled = !completed;
+      step.button.setAttribute("aria-disabled", String(!completed));
+      step.button.setAttribute("aria-current", active ? "step" : "false");
+      step.button.setAttribute("aria-label", "Step " + (i + 1) + ": " + step.label + (completed ? ", completed" : ""));
+    });
+    document.getElementById("vesselWizardBack").disabled = index === 0;
+    document.getElementById("vesselWizardNext").hidden = index === vesselSteps.length - 1;
+    document.getElementById("vesselWizardCount").textContent = "Step " + (index + 1) + " of " + vesselSteps.length;
+    vesselFormEl.parentElement.scrollTop = 0;
+    if (focusHeading) current.title.focus({ preventScroll: true });
+
+    if (animate && previous !== current.panel && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      previous.hidden = false;
+      previous.inert = true;
+      previous.classList.add("wiz-fade-leave-active");
+      current.panel.classList.add("wiz-fade-enter-active");
+      Promise.allSettled(current.panel.getAnimations().map(function (effect) { return effect.finished; })).then(function () {
+        if (!current.panel.classList.contains("wiz-fade-enter-active")) return;
+        previous.hidden = true;
+        previous.inert = false;
+        previous.classList.remove("wiz-fade-leave-active");
+        current.panel.classList.remove("wiz-fade-enter-active");
+      });
+    }
+  }
+
+  function navigateVesselStep(target) {
+    if (target < 0 || target >= vesselSteps.length || target === vesselStep || vesselSaveBtn.disabled ||
+        vesselFormEl.querySelector(".wiz-fade-enter-active")) return;
+    for (var i = vesselStep; i < target; i++) {
+      if (!validateVesselFields(vesselSteps[i].panel)) return;
+    }
+    vesselCompletedThrough = Math.max(vesselCompletedThrough, target);
+    showVesselStep(target, true, true);
+  }
+
+  function setVesselWizardMode(adding) {
+    vesselModalEl.classList.toggle("fpw-wiz-reference", adding);
+    vesselModalEl.querySelector(".modal-content").classList.toggle("dashboard-card", !adding);
+    if (adding && !vesselSteps.length) initVesselWizard();
+    vesselSteps.forEach(function (step) {
+      step.panel.hidden = false;
+      step.panel.inert = false;
+      step.panel.classList.remove("wiz-fade-leave-active", "wiz-fade-enter-active");
+      if (adding) step.title.tabIndex = -1;
+      else step.title.removeAttribute("tabindex");
+    });
+    vesselSaveBtn.hidden = false;
+    vesselStep = 0;
+    vesselCompletedThrough = 0;
+    if (adding) showVesselStep(0, false, false);
+  }
 
   function setVesselsSummary(text) {
     var el = document.getElementById("vesselsSummary");
@@ -422,6 +518,7 @@
         removeVesselImageBtn = vesselModalEl.querySelector("#removeVesselImageBtn");
         vesselImageError = vesselModalEl.querySelector("#vesselImageError");
         vesselSaveBtn = vesselModalEl.querySelector("#saveVesselBtn");
+        vesselSaveNotice = vesselModalEl.querySelector("#vesselSaveNotice");
         vesselNameError = vesselModalEl.querySelector("#vesselNameError");
         vesselTypeError = vesselModalEl.querySelector("#vesselTypeError");
         vesselLengthError = vesselModalEl.querySelector("#vesselLengthError");
@@ -510,6 +607,10 @@
           saveVessel();
         });
       }
+      vesselModalEl.addEventListener("hide.bs.modal", function () {
+        vesselWizardSession++;
+        if (vesselModalEl.contains(vesselSaveNotice)) clearVesselSaveNotice();
+      });
       vesselModalEl.addEventListener("hidden.bs.modal", clearVesselImagePreviewObjectUrl);
       vesselModalEl.dataset.listenersAttached = "true";
     }
@@ -603,9 +704,12 @@
     }
     var vesselId = vessel ? utils.pick(vessel, ["VESSELID", "ID"], 0) : 0;
     if (vesselModalTitleEl) {
-      vesselModalTitleEl.textContent = vesselId ? "Edit Vessel" : "Add Vessel";
+      vesselModalTitleEl.textContent = vesselId ? "Edit Vessel" : "Vessel Wizard";
     }
+    clearVesselSaveNotice();
+    setVesselSaving(false);
     populateVesselForm(vessel);
+    setVesselWizardMode(true);
     vesselModal.show();
   }
 
@@ -662,63 +766,96 @@
     };
   }
 
+  function revealVesselField(input) {
+    var index = vesselSteps.findIndex(function (step) { return step.panel.contains(input); });
+    if (index !== vesselStep) showVesselStep(index, false, false);
+    input.focus();
+  }
+
+  function validateVesselFields(section) {
+    var firstInvalid = null;
+    var adding = vesselModalEl.classList.contains("fpw-wiz-reference");
+    if (!section || section.contains(vesselNameInput)) {
+      clearVesselValidation();
+      var imageError = validateVesselImageFile(selectedVesselImageFile());
+      setVesselImageError(imageError);
+      if (imageError) firstInvalid = vesselImageInput;
+      [
+        [vesselNameInput, vesselNameError, "Vessel name is required."],
+        [vesselTypeInput, vesselTypeError, "Vessel type is required."],
+        [vesselLengthInput, vesselLengthError, "Vessel length is required."],
+        [vesselColorInput, vesselColorError, "Hull color is required."]
+      ].forEach(function (field) {
+        if (!field[0].value.trim()) {
+          utils.setFieldError(field[0], field[1], field[2]);
+          firstInvalid = firstInvalid || field[0];
+        }
+      });
+    }
+    [vesselOptionalInputs.primaryFuelCapacity, vesselOptionalInputs.auxFuelCapacity,
+      vesselOptionalInputs.numberPrimary, vesselOptionalInputs.numberAux].forEach(function (input) {
+      if (input && (!section || section.contains(input)) && !input.checkValidity()) {
+        firstInvalid = firstInvalid || input;
+        if (!adding) input.reportValidity();
+      }
+    });
+    if (firstInvalid && adding) {
+      revealVesselField(firstInvalid);
+      if (!firstInvalid.classList.contains("is-invalid")) firstInvalid.reportValidity();
+    }
+    return !firstInvalid;
+  }
+
+  function clearVesselSaveNotice() {
+    window.clearTimeout(vesselSaveNoticeTimer);
+    vesselSaveNoticeTimer = null;
+    vesselSaveNotice.classList.remove("is-fading");
+    vesselSaveNotice.textContent = "";
+  }
+
+  function showVesselSaved(finalStep) {
+    var host = finalStep ? document.body : document.getElementById("vesselWizardSubtitle");
+    clearVesselSaveNotice();
+    if (vesselSaveNotice.parentNode !== host) host.appendChild(vesselSaveNotice);
+    vesselSaveNotice.textContent = "Vessel saved.";
+    vesselSaveNoticeTimer = window.setTimeout(function () {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        clearVesselSaveNotice();
+        return;
+      }
+      vesselSaveNotice.classList.add("is-fading");
+      vesselSaveNoticeTimer = window.setTimeout(clearVesselSaveNotice, 500);
+    }, 3000);
+  }
+
+  function setVesselSaving(saving) {
+    vesselSaveBtn.disabled = saving;
+    vesselSaveBtn.firstElementChild.textContent = saving ? "Saving…" : "Save Vessel";
+    var savingImage = saving && !!(selectedVesselImageFile() || vesselImageRemoveRequested);
+    vesselImageInput.disabled = savingImage;
+    removeVesselImageBtn.disabled = savingImage;
+  }
+
   function saveVessel() {
+    if (vesselSaveBtn.disabled || !vesselModalEl.classList.contains("show") || vesselFormEl.querySelector(".wiz-fade-enter-active")) return;
     if (!window.Api || typeof window.Api.saveVessel !== "function") {
       utils.showAlertModal("Vessel API is unavailable.");
       return;
     }
-
-    var payload = buildVesselPayload();
-    var imageFile = selectedVesselImageFile();
-    var imageValidationMessage = validateVesselImageFile(imageFile);
-    clearVesselValidation();
-    setVesselImageError(imageValidationMessage);
-    var hasError = !!imageValidationMessage;
-    if (!payload.VESSELNAME) {
-      utils.setFieldError(vesselNameInput, vesselNameError, "Vessel name is required.");
-      hasError = true;
-    }
-    if (!payload.TYPE) {
-      utils.setFieldError(vesselTypeInput, vesselTypeError, "Vessel type is required.");
-      hasError = true;
-    }
-    if (!payload.LENGTH) {
-      utils.setFieldError(vesselLengthInput, vesselLengthError, "Vessel length is required.");
-      hasError = true;
-    }
-    if (!payload.COLOR) {
-      utils.setFieldError(vesselColorInput, vesselColorError, "Hull color is required.");
-      hasError = true;
-    }
-    if (vesselOptionalInputs.primaryFuelCapacity && !vesselOptionalInputs.primaryFuelCapacity.checkValidity()) {
-      vesselOptionalInputs.primaryFuelCapacity.reportValidity();
-      hasError = true;
-    }
-    if (vesselOptionalInputs.auxFuelCapacity && !vesselOptionalInputs.auxFuelCapacity.checkValidity()) {
-      vesselOptionalInputs.auxFuelCapacity.reportValidity();
-      hasError = true;
-    }
-    if (vesselOptionalInputs.numberPrimary && !vesselOptionalInputs.numberPrimary.checkValidity()) {
-      vesselOptionalInputs.numberPrimary.reportValidity();
-      hasError = true;
-    }
-    if (vesselOptionalInputs.numberAux && !vesselOptionalInputs.numberAux.checkValidity()) {
-      vesselOptionalInputs.numberAux.reportValidity();
-      hasError = true;
-    }
-    if (hasError) {
+    if (!validateVesselFields()) {
+      clearVesselSaveNotice();
       return;
     }
-
-    if (vesselSaveBtn) {
-      vesselSaveBtn.disabled = true;
-      vesselSaveBtn.textContent = "Saving…";
-    }
+    var payload = buildVesselPayload();
+    var imageFile = selectedVesselImageFile();
+    var removeImage = vesselImageRemoveRequested;
+    var session = vesselWizardSession;
+    var finalStep = vesselStep === vesselSteps.length - 1;
+    setVesselSaving(true);
 
     Api.saveVessel({ vessel: payload })
       .then(function (data) {
         var savedVesselId;
-        var imageAction = Promise.resolve(data);
 
         if (!utils.ensureAuthResponse(data)) {
           return null;
@@ -728,18 +865,12 @@
         }
 
         savedVesselId = parseInt(data.VESSELID || payload.VESSELID || 0, 10) || 0;
-        if (vesselIdInput) vesselIdInput.value = String(savedVesselId);
-        if (vesselModalTitleEl && savedVesselId) vesselModalTitleEl.textContent = "Edit Vessel";
-
-        if (imageFile) {
-          if (vesselSaveBtn) vesselSaveBtn.textContent = "Uploading image…";
-          imageAction = uploadVesselImage(savedVesselId, imageFile);
-        } else if (vesselImageRemoveRequested) {
-          imageAction = removeVesselImage(savedVesselId);
-        }
-
-        return imageAction
-          .then(function () {
+        if (session === vesselWizardSession) vesselIdInput.value = String(savedVesselId);
+        if (!imageFile && !removeImage) return data;
+        if (imageFile && session === vesselWizardSession) vesselSaveBtn.firstElementChild.textContent = "Uploading image…";
+        return (imageFile ? uploadVesselImage(savedVesselId, imageFile) : removeVesselImage(savedVesselId))
+          .then(function (imageResult) {
+            if (session === vesselWizardSession) resetVesselImageState(imageResult);
             return data;
           })
           .catch(function (imageError) {
@@ -752,25 +883,30 @@
       })
       .then(function (data) {
         if (!data) return;
-        if (vesselModal) {
-          vesselModal.hide();
+        if (session === vesselWizardSession) {
+          showVesselSaved(finalStep);
+          if (finalStep) vesselModal.hide();
         }
         loadVessels();
       })
       .catch(function (err) {
         var message = (err && err.MESSAGE) ? err.MESSAGE : "Unable to save vessel.";
         console.error("Failed to save vessel:", err);
+        if (session !== vesselWizardSession) return;
+        clearVesselSaveNotice();
         if (err && err.VESSEL_IMAGE_ERROR) {
           setVesselImageError(message);
+          if (vesselModalEl.classList.contains("fpw-wiz-reference")) revealVesselField(vesselImageInput);
           message = "Vessel saved, but the image could not be updated. " + message;
+        } else if (vesselModalEl.classList.contains("fpw-wiz-reference") && err &&
+                   /^(Primary|Auxiliary) fuel capacity must be between /.test(err.DETAIL)) {
+          revealVesselField(err.DETAIL.startsWith("Primary") ? vesselOptionalInputs.primaryFuelCapacity : vesselOptionalInputs.auxFuelCapacity);
+          message = err.DETAIL;
         }
         utils.showAlertModal(message);
       })
       .finally(function () {
-        if (vesselSaveBtn) {
-          vesselSaveBtn.disabled = false;
-          vesselSaveBtn.textContent = "Save Vessel";
-        }
+        if (session === vesselWizardSession) setVesselSaving(false);
       });
   }
 
