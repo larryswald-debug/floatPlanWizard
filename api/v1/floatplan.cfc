@@ -1238,7 +1238,7 @@
                 }
             }
             var planTiming = {departureUtc=departureInstant.toString(), timezone=departureTimezone,
-                routeInstanceId=routeInstanceId, delays=delays, includeScheduledLegs=true};
+                routeInstanceId=routeInstanceId, delays=delays, includeScheduledLegs=true, captainPlannedStaysOnly=true};
             timelineService = createObject("component", resolveApiV1ComponentPath("RouteTimelineService")).init("fpw");
             timeline = timelineService.generateCruiseTimeline(
                 userId = arguments.userId,

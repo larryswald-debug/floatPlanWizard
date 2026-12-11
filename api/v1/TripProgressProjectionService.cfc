@@ -285,7 +285,8 @@
             currentLegProgress = buildCurrentLegProgress(currentLeg, segmentsForProjection, asOfDt, progressSpeedKn, out);
             etaProjection = buildEtaProjection(currentLeg, currentLegProgress, diagnosticOpenSegments, canonicalOpenSegments, asOfDt, speedKn, manualDelayMinutes);
             routeTimeline = buildRouteTimeline(qPlan, qLegs, qProgress, currentLeg, currentLegProgress, etaProjection, canonicalSegments, asOfDt, speedKn, out, projectionOptions, paceMeta);
-            applyPlannedLegDelays(qPlan, qLegs, routeInputs, routeTimeline, canonicalSegments, asOfDt);
+            var draftItinerary = projectionOptions.allowDraftScheduledProjection AND safeString(qPlan.status[1]) EQ "DRAFT";
+            applyPlannedLegDelays(qPlan, qLegs, routeInputs, routeTimeline, canonicalSegments, asOfDt, draftItinerary);
 
             out.dailyWindow.localDate = dayBounds.localDate;
             out.dailyWindow.dayStartUtc = formatUtc(dayBounds.startUtc);
@@ -1533,12 +1534,15 @@
         <cfargument name="timeline" type="struct" required="true">
         <cfargument name="segments" type="array" required="false" default="#[]#">
         <cfargument name="asOfUtc" type="any" required="false" default="">
+        <cfargument name="draftItinerary" type="boolean" required="false" default="false">
         <cfscript>
-            if (!arguments.timeline.available OR isNull(arguments.qPlan.planned_leg_delays_json[1])) return;
-            var rawDelays = trim(toString(arguments.qPlan.planned_leg_delays_json[1]));
-            if (!len(rawDelays)) return;
-            var delays = deserializeJSON(rawDelays);
-            if (!isArray(delays) OR !arrayLen(delays)) return;
+            if (!arguments.timeline.available) return;
+            var wizardItinerary = arguments.draftItinerary AND arguments.timeline.authority EQ "scheduled_projection"
+                AND arguments.qLegs.recordCount GT 0 AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0;
+            var rawDelays = safeString(arguments.qPlan.planned_leg_delays_json[1] ?: "");
+            if (!len(rawDelays) AND !wizardItinerary) return;
+            var delays = len(rawDelays) ? deserializeJSON(rawDelays) : [];
+            if (!isArray(delays)) return;
             var hasDelay = false;
             for (var entry in delays) {
                 if (isStruct(entry) AND val(entry.minutes ?: 0) GT 0) {
@@ -1546,11 +1550,11 @@
                     break;
                 }
             }
-            if (!hasDelay) return;
+            if (!hasDelay AND !wizardItinerary) return;
 
             var legs = arguments.timeline.legs;
             var departure = getScheduledDepartureUtc(arguments.qPlan);
-            if (arrayLen(legs) LT 2 OR !isDate(departure)) return;
+            if ((!wizardItinerary AND arrayLen(legs) LT 2) OR !isDate(departure)) return;
             var first = 1;
             var live = (arguments.timeline.authority EQ "canonical_projection");
             if (live) {
@@ -1578,8 +1582,11 @@
             var plannedTimes = [];
             var activePaceOverride = (arguments.routeInputs.active_trip_floatplan_id ?: 0) EQ arguments.qPlan.floatPlanId[1]
                 AND len(trim(arguments.routeInputs.active_trip_pace ?: ""));
-            if (!live AND !activePaceOverride AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0) {
-                // The wizard, PDF and pre-start view must use the same saved route instance and timing inputs.
+            if (wizardItinerary OR (!live AND !activePaceOverride AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0)) {
+                if (wizardItinerary) {
+                    timing.includeScheduledLegs = true;
+                    timing.captainPlannedStaysOnly = true;
+                }
                 var schedule = service.generateCruiseTimeline(
                     userId = arguments.qPlan.userId[1],
                     routeId = arguments.qLegs.generated_route_id[1],

@@ -1815,6 +1815,7 @@
                 anchor = instantType.parse(arguments.planTiming.priorArrivalUtc);
             }
             var cursor = anchor.toEpochMilli() / 1000;
+            var captainPlannedStaysOnly = arguments.planTiming.captainPlannedStaysOnly ?: false;
             var dayStart = planDayStartAt(anchor, zone, clock);
             var nextDay = dayStart.toLocalDate().plusDays(javaCast("long", 1)).atTime(clock).atZone(zone).toEpochSecond();
             var dayBudget = routegenNormalizeUnderwayHours(arguments.maxHoursPerDay) * 3600;
@@ -1832,7 +1833,7 @@
                 var remaining = arguments.legs[i].durationSeconds;
                 cursor += boundaryMinutes[i] * 60;
                 if (i EQ 1) cursor = max(cursor, earliest);
-                if (remaining GT epsilon AND dayBudget - used LTE epsilon) cursor = max(cursor, nextDay);
+                if (!captainPlannedStaysOnly AND remaining GT epsilon AND dayBudget - used LTE epsilon) cursor = max(cursor, nextDay);
                 if (cursor GTE nextDay) {
                     // An elapsed stay can skip several local days. Its idle hours do not use the new day's allowance.
                     dayStart = planDayStartAt(instantType.ofEpochSecond(javaCast("long", fix(cursor))), zone, clock);
@@ -1842,7 +1843,8 @@
 
                 var legStart = cursor;
                 while (remaining GT epsilon) {
-                    var slice = min(remaining, min(dayBudget - used, nextDay - cursor));
+                    // A wizard leg runs continuously. Only the captain's stay between legs advances its departure.
+                    var slice = captainPlannedStaysOnly ? remaining : min(remaining, min(dayBudget - used, nextDay - cursor));
                     cursor += slice;
                     if (trackSummary) {
                         var sliceEndDate = instantType.ofEpochSecond(javaCast("long", fix(cursor))).atZone(zone).toLocalDate();

@@ -316,13 +316,13 @@ component extends="testbox.system.BaseSpec" output=false {
           expect(serializeJSON(fixtureSnapshot(f))).toBe(serializeJSON(before));
         });
       });
-      it("honors the daily budget, weather adjustment, and modeled lock cycle and wait",function() {
+      it("continues past the daily budget while retaining weather adjustment and modeled lock cycle and wait",function() {
         withFixture(function(f) {
           prepareSuggestionRoute(f,40,40);
-          var multiDay=routeSuggestion(f,"2026-12-07T08:00");
-          expectReturn(multiDay,2,"2026-12-08 09:30:00","2026-12-08T14:30:00Z");
-          expect(multiDay.TOTAL_DAYS).toBe(2);
-          expect(multiDay.FINAL_DAY_EST_HOURS).toBe(1.5);
+          var passage=routeSuggestion(f,"2026-12-07T08:00");
+          expectReturn(passage,2,"2026-12-07 16:00:00","2026-12-07T21:00:00Z");
+          expect(passage.TOTAL_DAYS).toBe(1);
+          expect(passage.FINAL_DAY_EST_HOURS).toBe(8);
           prepareSuggestionRoute(f,8.8,8.8,20);
           expectReturn(routeSuggestion(f,"2026-12-07T08:00"),2,"2026-12-07 10:00:00","2026-12-07T15:00:00Z");
           prepareSuggestionRoute(f,10,10);
@@ -331,6 +331,44 @@ component extends="testbox.system.BaseSpec" output=false {
           q("INSERT INTO lock_delay_model(lock_code,base_cycle_min,typical_wait_min,best_wait_min,worst_wait_min) VALUES(:c,20,10,0,20)",{c=txt(lockCode)});
           q("INSERT INTO route_leg_locks(route_code,leg,lock_code) VALUES(:r,1,:c)",{r=txt(f.routeCode),c=txt(lockCode)});
           expectReturn(routeSuggestion(f,"2026-12-07T08:00"),2,"2026-12-07 10:30:00","2026-12-07T15:30:00Z");
+          q("UPDATE floatplans SET departureTimeUTC='2026-12-07 13:00:00',departureTZ='US/Eastern' WHERE floatPlanId=:p",{p=num(f.floatPlanId)});
+          var pdf=new fpw.api.api_assets.FloatPlanPdfItineraryService().init("fpw").getItinerary(f.floatPlanId);
+          expect(pdf.legs[1].arrivalUtc).toBe("2026-12-07T14:30:00Z");
+          expect(pdf.legs[2].departureUtc).toBe(pdf.legs[1].arrivalUtc);
+          expect(pdf.legs[2].arrivalUtc).toBe("2026-12-07T15:30:00Z");
+        },false);
+      });
+      it("uses the same continuous legs and captain-defined overnight stays in the draft PDF and wizard",function() {
+        withFixture(function(f) {
+          prepareSuggestionRoute(f,65,10.1);
+          q("UPDATE floatplans SET departureTime='2026-12-07 18:00:00', departureTimeUTC='2026-12-07 23:00:00',
+              departureTZ='US/Eastern', departTimezone='US/Eastern' WHERE floatPlanId=:p",{p=num(f.floatPlanId)});
+          var pdf=new fpw.api.api_assets.FloatPlanPdfItineraryService().init("fpw");
+          for(var scenario in [
+            {minutes=0, nextUtc="2026-12-08T05:30:00Z", finalUtc="2026-12-08T06:30:36Z", finalLocal="2026-12-08 01:30:36"},
+            {minutes=480, nextUtc="2026-12-08T13:30:00Z", finalUtc="2026-12-08T14:30:36Z", finalLocal="2026-12-08 09:30:36"},
+            {minutes=3360, nextUtc="2026-12-10T13:30:00Z", finalUtc="2026-12-10T14:30:36Z", finalLocal="2026-12-10 09:30:36"}
+          ]) {
+            if(scenario.minutes GT 0) {
+              var stays=[{legOrder=1,startName="Preview Harbor",endName="Preview Lock",minutes=scenario.minutes}];
+              q("UPDATE floatplans SET planned_leg_delays_json=:d WHERE floatPlanId=:p",{d=txt(serializeJSON(stays)),p=num(f.floatPlanId)});
+            }
+            var suggestion=routeSuggestion(f,"2026-12-07T18:00");
+            expectReturn(suggestion,2,scenario.finalLocal,scenario.finalUtc);
+            expect(suggestion.SCHEDULED_LEGS[1].arrivalUtc).toBe("2026-12-08T05:30:00Z");
+            expect(suggestion.SCHEDULED_LEGS[2].departureUtc).toBe(scenario.nextUtc);
+            var itinerary=pdf.getItinerary(f.floatPlanId);
+            expect(arrayLen(itinerary.legs)).toBe(2);
+            for(var i=1;i LTE 2;i++) {
+              expect(itinerary.legs[i].departureUtc).toBe(suggestion.SCHEDULED_LEGS[i].departureUtc);
+              expect(itinerary.legs[i].arrivalUtc).toBe(suggestion.SCHEDULED_LEGS[i].arrivalUtc);
+            }
+            if (scenario.minutes EQ 480) {
+              // The same saved itinerary outside the wizard still observes its daily cruising limit.
+              var projection=new fpw.api.v1.TripProgressProjectionService().init("fpw").getPlannedProjection(f.ownerId,f.floatPlanId);
+              expect(projection.routeTimeline.legs[2].departureUtc).toBe("2026-12-08T23:00:00Z");
+            }
+          }
         },false);
       });
       it("uses the plan's single-leg instance with a newer route owned by the same captain and preserves unlinked manual plans",function() {
