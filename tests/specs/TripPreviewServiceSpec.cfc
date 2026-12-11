@@ -395,6 +395,96 @@ component extends="testbox.system.BaseSpec" output=false {
       });
     });
 
+    describe("Active Cruise planned waypoint departures", function() {
+      it("absorbs early and late starts against each original departure without starting the next leg", function() {
+        withFixture(function(f) {
+          prepareSuggestionRoute(f,60,30);
+          var p={p=num(f.floatPlanId),r=num(f.routeInstanceId),u=num(f.ownerId)};
+          q("INSERT INTO route_instance_legs(route_instance_id,leg_order,start_name,end_name,base_dist_nm,lock_count)
+             VALUES(:r,3,'Preview Cove','Channel Marina',10,0),(:r,4,'Channel Marina','Home Port',20,0)",p);
+          q("INSERT INTO route_instance_leg_progress(user_id,route_instance_id,leg_order,status)
+             VALUES(:u,:r,3,'NOT_STARTED'),(:u,:r,4,'NOT_STARTED')",p);
+          var stays=[{legOrder=1,startName="Preview Harbor",endName="Preview Lock",minutes=1080},
+                     {legOrder=2,startName="Preview Lock",endName="Preview Cove",minutes=1260}];
+          p.stays=txt(serializeJSON(stays));
+          q("UPDATE floatplans SET departureTime='2026-12-11 09:00:00',departureTimeUTC='2026-12-11 14:00:00',
+             departureTZ='US/Eastern',departTimezone='US/Eastern',planned_leg_delays_json=:stays WHERE floatPlanId=:p",p);
+          var originalStays=q("SELECT planned_leg_delays_json FROM floatplans WHERE floatPlanId=:p",p).planned_leg_delays_json[1];
+          q("INSERT INTO floatplan_events(floatplan_id,user_id,route_instance_id,route_leg_order,event_type,event_status,occurred_at_utc,source)
+             VALUES(:p,:u,:r,1,'LEG_STARTED','UNDERWAY','2026-12-11 14:00:00','manual')",p);
+          q("INSERT INTO floatplan_activity_segments(floatplan_id,user_id,route_instance_id,route_leg_order,local_timezone,segment_type,started_at_utc,source_start_event_id)
+             SELECT :p,:u,:r,1,'US/Eastern','UNDERWAY',occurred_at_utc,id FROM floatplan_events WHERE floatplan_id=:p AND event_type='LEG_STARTED'",p);
+          var svc=new fpw.api.v1.TripProgressProjectionService().init("fpw");
+          // At 10 knots these legs take 6, 3, 1 and 2 hours. Scheduled stops end at 14:00 UTC (09:00 EST).
+          for (var sample in [
+            ["2026-12-11 14:35:00","2026-12-11T20:35:00Z","2026-12-12T14:00:00Z","2026-12-12T17:00:00Z"],
+            ["2026-12-11 13:30:00","2026-12-11T19:30:00Z","2026-12-12T14:00:00Z","2026-12-12T17:00:00Z"],
+            ["2026-12-12 08:00:00","2026-12-12T14:00:00Z","2026-12-12T14:00:00Z","2026-12-12T17:00:00Z"],
+            ["2026-12-12 09:15:00","2026-12-12T15:15:00Z","2026-12-12T15:15:00Z","2026-12-12T18:15:00Z"]
+          ]) {
+            p.started=txt(sample[1]);
+            q("UPDATE route_instances SET status='ACTIVE',started_at=:started WHERE id=:r",p);
+            q("UPDATE route_instance_leg_progress SET status='STARTED',leg_started_at=:started WHERE route_instance_id=:r AND leg_order=1",p);
+            q("UPDATE floatplan_events SET occurred_at_utc=:started WHERE floatplan_id=:p AND event_type='LEG_STARTED'",p);
+            q("UPDATE floatplan_activity_segments SET started_at_utc=:started WHERE floatplan_id=:p",p);
+            var asOf=replace(sample[1]," ","T") & "Z";
+            var route=svc.getProjection(f.floatPlanId,asOf).routeTimeline;
+            expect(route.available).toBeTrue(route.reason ?: "Expected an operational route timeline");
+            expect(route.legs[1].departureUtc).toBe(asOf);
+            expect(route.legs[1].arrivalUtc).toBe(sample[2]);
+            expect(route.legs[2].departureUtc).toBe(sample[3]);
+            expect(route.legs[2].arrivalUtc).toBe(sample[4]);
+            expect(route.legs[3].departureUtc).toBe("2026-12-13T14:00:00Z");
+            expect(route.legs[3].arrivalUtc).toBe("2026-12-13T15:00:00Z");
+            expect(route.legs[4].departureUtc).toBe(route.legs[3].arrivalUtc);
+            expect(route.summary.finalArrivalUtc).toBe("2026-12-13T17:00:00Z");
+            expect(route.legs[2].state).toBe("future");
+          }
+          expect(q("SELECT planned_leg_delays_json FROM floatplans WHERE floatPlanId=:p",p).planned_leg_delays_json[1]).toBe(originalStays);
+          expect(q("SELECT COUNT(*) n FROM route_instance_leg_progress WHERE route_instance_id=:r AND status='NOT_STARTED'",p).n[1]).toBe(3);
+
+          stays[1].minutes=3960; // Friday 15:00 to Monday 09:00 in the original itinerary.
+          p.stays=txt(serializeJSON(stays));
+          q("UPDATE floatplans SET planned_leg_delays_json=:stays WHERE floatPlanId=:p",p);
+          route=svc.getProjection(f.floatPlanId,asOf).routeTimeline;
+          expect(route.legs[2].departureUtc).toBe("2026-12-14T14:00:00Z");
+          expect(route.legs[3].departureUtc).toBe("2026-12-15T14:00:00Z");
+          expect(route.summary.finalArrivalUtc).toBe("2026-12-15T17:00:00Z");
+
+          p.stays=txt(originalStays);
+          q("UPDATE floatplans SET planned_leg_delays_json=:stays WHERE floatPlanId=:p",p);
+          q("UPDATE route_instance_leg_progress SET status='COMPLETED',completed_at='2026-12-12 15:15:00'
+             WHERE route_instance_id=:r AND leg_order=1",p);
+          q("UPDATE floatplan_activity_segments SET ended_at_utc='2026-12-12 15:15:00' WHERE floatplan_id=:p",p);
+          route=svc.getProjection(f.floatPlanId,"2026-12-12T15:30:00Z").routeTimeline;
+          expect(route.legs[1].completedAtUtc).toBe("2026-12-12T15:15:00Z");
+          expect(route.legs[2].departureUtc).toBe("2026-12-12T15:15:00Z");
+          expect(route.legs[2].status).toBe("NOT_STARTED");
+          expect(route.legs[3].departureUtc).toBe("2026-12-13T14:00:00Z");
+        },false,true);
+      });
+      it("keeps filed departure anchors when route inputs change and ignores a stay that no longer matches its leg", function() {
+        withFixture(function(f) {
+          prepareSuggestionRoute(f,60,30);
+          var timing={departureUtc="2026-12-11T14:00:00Z",timezone="US/Eastern",routeInstanceId=f.routeInstanceId,
+            delays=[{legOrder=1,startName="Preview Harbor",endName="Preview Lock",minutes=1080}]};
+          var service=new fpw.api.v1.RouteTimelineService().init("fpw");
+          var anchors=service.plannedStayDepartures(f.ownerId,f.generatedRouteId,timing);
+          expect(anchors["1"]).toBe("2026-12-12T14:00:00Z");
+          timing.delays[1]["plannedDepartureUtc"]=anchors["1"];
+          prepareSuggestionRoute(f,80,30);
+          timing.fixedStayDepartures=service.plannedStayDepartures(f.ownerId,f.generatedRouteId,timing);
+          timing.includeScheduledLegs=true;
+          timing.captainPlannedStaysOnly=true;
+          var legs=[{legOrder=1,startName="Preview Harbor",endName="Preview Lock",durationSeconds=8*3600},
+                    {legOrder=2,startName="Preview Lock",endName="Preview Cove",durationSeconds=3*3600}];
+          expect(service.schedulePlanLegs(legs,timing,6.5)[2].departureUtc).toBe("2026-12-12T14:00:00Z");
+          legs[1].endName="Different port";
+          expect(service.schedulePlanLegs(legs,timing,6.5)[2].departureUtc).toBe("2026-12-11T22:00:00Z");
+        },false);
+      });
+    });
+
     describe("Private wizard leg notes", function() {
       it("keeps multiline notes independent per plan and physical leg, including the final leg", function() {
         withFixture(function(f) {
@@ -508,10 +598,10 @@ component extends="testbox.system.BaseSpec" output=false {
     expect(suggestion.SCHEDULED_LEGS[arguments.count].arrivalUtc).toBe(arguments.utc);
   }
 
-  private void function withFixture(required any assertion,boolean withDueTrip=true) {
+  private void function withFixture(required any assertion,boolean withDueTrip=true,boolean activeScheduled=false) {
     transaction {
       try {
-        var f=createFixture(arguments.withDueTrip);
+        var f=createFixture(arguments.withDueTrip,arguments.activeScheduled);
         arguments.assertion(f);
       } finally { transaction action="rollback"; }
     }

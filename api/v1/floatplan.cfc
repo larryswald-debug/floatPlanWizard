@@ -9269,8 +9269,10 @@
                 "request_gate"
             );
 
-            queryExecute(
-                "SELECT floatPlanId
+            var lockedPlan = queryExecute(
+                "SELECT floatPlanId, planned_leg_delays_json,
+                        DATE_FORMAT(departureTimeUTC, '%Y-%m-%dT%H:%i:%sZ') AS plannedStartUtc,
+                        COALESCE(NULLIF(departureTZ, ''), departTimezone) AS tripZone
                  FROM floatplans
                  WHERE floatPlanId = :floatPlanId
                    AND userId = :userId
@@ -9483,10 +9485,30 @@
                 );
             }
 
+            // Pin the filed itinerary's waypoint departures once, in the same transaction as activation.
+            var anchoredStays = "";
+            var filedZone = normalizeRouteSuggestionTimezone(lockedPlan.tripZone[1] ?: "");
+            if (len(lockedPlan.planned_leg_delays_json[1] ?: "") AND len(lockedPlan.plannedStartUtc[1] ?: "") AND len(filedZone)) {
+                var stays = deserializeJSON(lockedPlan.planned_leg_delays_json[1]);
+                if (arrayLen(stays)) {
+                    var filedRoute = queryExecute("SELECT generated_route_id FROM route_instances WHERE id=:rid AND user_id=:uid",
+                        {rid={value=routeInstanceId,cfsqltype="cf_sql_integer"}, uid={value=arguments.userId,cfsqltype="cf_sql_varchar"}},
+                        {datasource="fpw"});
+                    var routeTiming = createObject("component", resolveApiV1ComponentPath("RouteTimelineService")).init("fpw");
+                    var anchors = routeTiming.plannedStayDepartures(arguments.userId, val(filedRoute.generated_route_id[1] ?: 0),
+                        {departureUtc=lockedPlan.plannedStartUtc[1], timezone=filedZone,
+                         routeInstanceId=routeInstanceId, delays=stays});
+                    for (var stay in stays) {
+                        if (structKeyExists(anchors, toString(stay.legOrder))) stay["plannedDepartureUtc"] = anchors[toString(stay.legOrder)];
+                    }
+                    if (structCount(anchors)) anchoredStays = serializeJSON(stays);
+                }
+            }
             queryExecute("
                 UPDATE floatplans
                 SET
                     `status` = 'ACTIVE',
+                    planned_leg_delays_json = COALESCE(:anchoredStays, planned_leg_delays_json),
                     activatedAt = COALESCE(activatedAt, UTC_TIMESTAMP()),
                     initialSentAt = COALESCE(initialSentAt, UTC_TIMESTAMP()),
                     lastUpdateStatus = UTC_TIMESTAMP()
@@ -9494,6 +9516,7 @@
                   AND userId = :userId
                   AND UPPER(TRIM(`status`)) = 'DRAFT'
             ", {
+                anchoredStays = {value=anchoredStays,cfsqltype="cf_sql_longvarchar",null=!len(anchoredStays)},
                 planId = { value = arguments.floatPlanId, cfsqltype = "cf_sql_integer" },
                 userId = { value = arguments.userId, cfsqltype = "cf_sql_varchar" }
             }, { datasource = "fpw", result = "local.planUpdateResult" });

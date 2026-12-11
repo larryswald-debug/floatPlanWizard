@@ -72,7 +72,7 @@ async function bootstrap(page, id) {
   return data;
 }
 
-async function prepareDraft(page, captains, slot) {
+async function prepareDraft(page, captains, slot, stayMinutes = 0) {
   const member = field(field(captains, "members"), slot);
   const email = field(member, "email"), name = field(member, "planName");
   await page.goto(app + "/app/login.cfm", { waitUntil: "domcontentloaded" });
@@ -107,6 +107,13 @@ async function prepareDraft(page, captains, slot) {
     route_id: route, route_leg_id: field(legs[0], "route_leg_id"),
     points: [{ lat: 27.95, lon: -82.46 }, { lat: 27.955, lon: -82.454 }, { lat: 27.96, lon: -82.45 }]
   });
+  if (stayMinutes) {
+    const returnLegs = field((await post("routeBuilder", "addWaypointLegToUserRoute", { route_id: route, end_waypoint_id: start })).DATA, "legs");
+    await post("routeBuilder", "saveRouteLegOverrideGeometry", {
+      route_id: route, route_leg_id: field(returnLegs[1], "route_leg_id"),
+      points: [{ lat: 27.96, lon: -82.45 }, { lat: 27.955, lon: -82.454 }, { lat: 27.95, lon: -82.46 }]
+    });
+  }
   const departure = new Date(Date.now() + 36 * 3600000).toISOString();
   const arrival = new Date(Date.now() + 48 * 3600000).toISOString();
   const generated = await post("routeBuilder", "routegen_generate", {
@@ -116,12 +123,14 @@ async function prepareDraft(page, captains, slot) {
   const draft = await post("routeBuilder", "buildFloatPlansFromRoute", { routeInstanceId: generated.ROUTE_INSTANCE_ID, vesselId: vessel });
   const id = draft.FLOATPLAN_IDS[0];
   const initial = await bootstrap(page, id);
+  const plannedStops = stayMinutes ? [{ ...initial.ROUTE_DEFAULTS.LEGS[0], minutes: stayMinutes }] : [];
   await post("floatplan", "save", {
     FLOATPLAN: {
       ...initial.FLOATPLAN, FLOATPLANID: id, NAME: name, VESSELID: vessel, OPERATORID: operator, OPERATOR_HAS_PFD: true,
       EMAIL: email, RESCUE_CENTERID: -1, RESCUE_AUTHORITY: "N/A - Call 911", RESCUE_AUTHORITY_PHONE: "911",
       DEPARTING_FROM: "Test harbor", RETURNING_TO: "Test marina", DO_NOT_SEND: false,
       DEPARTURE_TIME: departure.slice(0, 19), DEPARTURE_TIMEZONE: "UTC", DEPARTURE_TIME_UTC: departure,
+      ...(stayMinutes ? { PLANNED_LEG_DELAYS: plannedStops } : {}),
       RETURN_TIME: arrival.slice(0, 19), RETURN_TIMEZONE: "UTC", RETURN_TIME_UTC: arrival
     },
     CONTACTS: [{ CONTACTID: contact, SORT_ORDER: 1 }], PASSENGERS: [],
@@ -132,6 +141,26 @@ async function prepareDraft(page, captains, slot) {
   expect(field(state.PREMIUM_SEND_RECEIPT, "found")).toBe(false);
   return { id, email, name, access: state.MEMBER_ACCESS };
 }
+
+test("activation preserves the wizard's planned waypoint departure as a fixed UTC timestamp", async ({ page, captains }) => {
+  const { id } = await prepareDraft(page, captains, "regular", 480);
+  const draft = (await bootstrap(page, id)).FLOATPLAN;
+  const suggestion = await page.request.post(app + "/api/v1/floatplan.cfc?method=handle", {
+    data: { action: "suggestreturntime", floatPlanId: id, FLOATPLAN: draft }
+  });
+  const itinerary = await suggestion.json();
+  expect(itinerary.SUCCESS).toBe(true);
+  const [inbound, outbound] = itinerary.SCHEDULED_LEGS;
+  const departure = field(outbound, "departureUtc");
+  expect(Date.parse(departure) - Date.parse(field(inbound, "arrivalUtc"))).toBe(480 * 60000);
+  const send = await page.request.post(app + "/api/v1/floatplan.cfc?method=handle", { data: { action: "send", floatPlanId: id } });
+  expect((await send.json()).SUCCESS).toBe(true);
+  const filed = (await bootstrap(page, id)).FLOATPLAN;
+  expect(filed.STATUS).toMatch(/^active$/i);
+  expect(field(filed.PLANNED_LEG_DELAYS[0], "plannedDepartureUtc")).toBe(departure);
+  expect(field(filed.PLANNED_LEG_DELAYS[0], "minutes")).toBe(480);
+  expect(filed.RETURN_TIME_UTC).toBe(draft.RETURN_TIME_UTC);
+});
 
 test("Premium Send returns the original access denial to an authenticated captain without a credit", async ({ page, captains }) => {
   const { id, email, access } = await prepareDraft(page, captains, "basic");

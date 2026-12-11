@@ -1777,6 +1777,28 @@
             return delay.minutes;
         }
 
+        public struct function plannedStayDepartures(required numeric userId, required numeric routeId, required struct planTiming) {
+            var indexed = planDelayIndex(arguments.planTiming);
+            var departures = {};
+            for (var key in indexed) {
+                if (len(indexed[key].plannedDepartureUtc ?: "")) departures[key] = indexed[key].plannedDepartureUtc;
+            }
+            if (structCount(departures) EQ structCount(indexed) OR arguments.routeId LTE 0) return departures;
+
+            // Duration-only plans need the original wizard itinerary, before any operational delays or pace changes.
+            var original = {departureUtc=arguments.planTiming.departureUtc, timezone=arguments.planTiming.timezone,
+                routeInstanceId=arguments.planTiming.routeInstanceId, delays=arguments.planTiming.delays,
+                captainPlannedStaysOnly=true, captureStayDepartures=true};
+            var localStart = createObject("java", "java.time.Instant").parse(original.departureUtc)
+                .atZone(createObject("java", "java.time.ZoneId").of(original.timezone)).toLocalDate().toString();
+            var schedule = generateCruiseTimeline(userId=arguments.userId, routeId=arguments.routeId,
+                startDate=localStart, planTiming=original);
+            if (schedule.success AND structKeyExists(schedule, "plannedSummary")) {
+                structAppend(departures, schedule.plannedSummary.stayDepartures, false);
+            }
+            return departures;
+        }
+
         private any function planDayStartAt(required any instantValue, required any zone, required any departureClock) {
             var localDate = arguments.instantValue.atZone(arguments.zone).toLocalDate();
             var start = localDate.atTime(arguments.departureClock).atZone(arguments.zone);
@@ -1826,12 +1848,23 @@
             }
             var result = [];
             var trackSummary = structKeyExists(arguments, "summary");
+            var captureDepartures = trackSummary AND (arguments.planTiming.captureStayDepartures ?: false);
+            if (captureDepartures) arguments.summary.stayDepartures = {};
             var lastTravelDate = "";
             var secondsOnLastDate = 0;
             var epsilon = 0.36; // Same tolerance as the cruise timeline's 0.0001 hours.
             for (var i = 1; i LTE arrayLen(arguments.legs); i++) {
                 var remaining = arguments.legs[i].durationSeconds;
-                cursor += boundaryMinutes[i] * 60;
+                if (boundaryMinutes[i] GT 0) {
+                    var inbound = i EQ 1 ? arguments.planTiming.priorLeg : arguments.legs[i - 1];
+                    var stayKey = toString(inbound.legOrder);
+                    if (structKeyExists(arguments.planTiming, "fixedStayDepartures")) {
+                        if (!structKeyExists(arguments.planTiming.fixedStayDepartures, stayKey)) return [];
+                        cursor = max(cursor, instantType.parse(arguments.planTiming.fixedStayDepartures[stayKey]).toEpochMilli() / 1000);
+                    } else {
+                        cursor += boundaryMinutes[i] * 60;
+                    }
+                }
                 if (i EQ 1) cursor = max(cursor, earliest);
                 if (!captainPlannedStaysOnly AND remaining GT epsilon AND dayBudget - used LTE epsilon) cursor = max(cursor, nextDay);
                 if (cursor GTE nextDay) {
@@ -1868,6 +1901,7 @@
                     "departureUtc"=instantType.ofEpochSecond(javaCast("long", round(legStart))).toString(),
                     "arrivalUtc"=instantType.ofEpochSecond(javaCast("long", round(cursor))).toString()
                 });
+                if (captureDepartures AND boundaryMinutes[i] GT 0) arguments.summary.stayDepartures[stayKey] = result[i].departureUtc;
             }
             if (trackSummary) {
                 var finalDate = instantType.ofEpochSecond(javaCast("long", round(cursor))).atZone(zone).toLocalDate();

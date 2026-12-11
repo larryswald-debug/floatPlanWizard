@@ -1580,6 +1580,14 @@
             }
 
             var plannedTimes = [];
+            var operationalStays = safeString(arguments.qPlan.status[1]) EQ "ACTIVE"
+                AND (live OR arguments.timeline.authority EQ "scheduled_projection");
+            if (operationalStays) {
+                timing.fixedStayDepartures = service.plannedStayDepartures(arguments.qPlan.userId[1],
+                    safeNumber(arguments.qLegs.generated_route_id[1]), timing);
+                timing.includeScheduledLegs = true;
+                timing.captainPlannedStaysOnly = true;
+            }
             var activePaceOverride = (arguments.routeInputs.active_trip_floatplan_id ?: 0) EQ arguments.qPlan.floatPlanId[1]
                 AND len(trim(arguments.routeInputs.active_trip_pace ?: ""));
             if (wizardItinerary OR (!live AND !activePaceOverride AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0)) {
@@ -1610,16 +1618,20 @@
                     var prior = legs[first - 1];
                     if (!len(prior.arrivalUtc)) return;
                     timing.priorLeg = { "legOrder" = prior.routeLegOrder, "startName" = prior.fromName, "endName" = prior.toName };
-                    // At a completed stop the existing future-leg departure can already
-                    // include Add Delay. Keep that adjustment as well as the planned wait.
+                    // The operational projection already includes any manual delay or expected resume.
                     timing.priorArrivalUtc = timing.earliestDepartureUtc;
-                    var dayStart = parseIsoUtc(service.getPlanDayStartUtc(timing.departureUtc, timing.timezone, timing.priorArrivalUtc));
-                    timing.usedDaySeconds = usedTravelSecondsAtArrival(prior, arguments.timeline, arguments.segments, arguments.asOfUtc, dayStart);
+                    if (!operationalStays) {
+                        var dayStart = parseIsoUtc(service.getPlanDayStartUtc(timing.departureUtc, timing.timezone, timing.priorArrivalUtc));
+                        timing.usedDaySeconds = usedTravelSecondsAtArrival(prior, arguments.timeline, arguments.segments, arguments.asOfUtc, dayStart);
+                    }
                 }
                 var dailyHours = val(arguments.routeInputs.underway_hours_per_day ?: arguments.routeInputs.underwayHoursPerDay ?: 6.5);
                 plannedTimes = service.schedulePlanLegs(futureLegs, timing, dailyHours);
             }
-            if (!arrayLen(plannedTimes)) return;
+            if (!arrayLen(plannedTimes)) {
+                if (operationalStays) markPlanScheduleUnavailable(arguments.timeline, "The original planned departure could not be determined.");
+                return;
+            }
 
             // The saved route might have been rebuilt while this projection was loading.
             if (arrayLen(plannedTimes) NEQ arrayLen(legs) - first + 1) {
