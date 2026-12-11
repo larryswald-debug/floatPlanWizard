@@ -1551,10 +1551,23 @@
                 }
                 if (segHours LT 0) segHours = 0;
                 if (buildLegSchedule) {
-                    arrayAppend(planLegInputs, {
+                    var legInput = {
                         "legOrder"=segOrderIndexVal, "startName"=segStartName, "endName"=segEndName,
                         "durationSeconds"=segHours * 3600
-                    });
+                    };
+                    if (arguments.planTiming.captureLegTiming ?: false) {
+                        var legTiming = {
+                            "distanceNm"=segDistNm, "filedSpeedKn"=weatherAdjustedSpeedThisSegVal, "speedKn"=weatherAdjustedSpeedThisSegVal,
+                            "cruisingSeconds"=segCruisingHours * 3600, "lockSeconds"=segLockTimeMin * 60,
+                            "durationSeconds"=legInput.durationSeconds
+                        };
+                        if (val(arguments.planTiming.activePaceSpeedKn ?: 0) GT 0) {
+                            legTiming.speedKn = routegenComputeWeatherAdjustedSpeedKn(arguments.planTiming.activePaceSpeedKn, effectiveWeatherPctSegVal);
+                            legTiming.durationSeconds = segDistNm / legTiming.speedKn * 3600 + legTiming.lockSeconds;
+                        }
+                        legInput.projectionTiming = legTiming;
+                    }
+                    arrayAppend(planLegInputs, legInput);
                 }
 
                 if (structKeyExists(exposureInfo, "level_used") AND val(exposureInfo.level_used) GT exposureMaxLevelVal) {
@@ -1846,10 +1859,17 @@
             if (structKeyExists(arguments.planTiming, "earliestDepartureUtc") AND len(arguments.planTiming.earliestDepartureUtc)) {
                 earliest = instantType.parse(arguments.planTiming.earliestDepartureUtc).toEpochMilli() / 1000;
             }
+            // The public ETA is displayed to the second. Carry its remainder into the next leg.
+            if (structKeyExists(arguments.planTiming, "priorArrivalFraction")) {
+                cursor += arguments.planTiming.priorArrivalFraction;
+                earliest += arguments.planTiming.priorArrivalFraction;
+            }
             var result = [];
             var trackSummary = structKeyExists(arguments, "summary");
             var captureDepartures = trackSummary AND (arguments.planTiming.captureStayDepartures ?: false);
             if (captureDepartures) arguments.summary.stayDepartures = {};
+            var captureLegTiming = trackSummary AND (arguments.planTiming.captureLegTiming ?: false);
+            if (captureLegTiming) arguments.summary.legTiming = {};
             var lastTravelDate = "";
             var secondsOnLastDate = 0;
             var epsilon = 0.36; // Same tolerance as the cruise timeline's 0.0001 hours.
@@ -1860,7 +1880,13 @@
                     var stayKey = toString(inbound.legOrder);
                     if (structKeyExists(arguments.planTiming, "fixedStayDepartures")) {
                         if (!structKeyExists(arguments.planTiming.fixedStayDepartures, stayKey)) return [];
-                        cursor = max(cursor, instantType.parse(arguments.planTiming.fixedStayDepartures[stayKey]).toEpochMilli() / 1000);
+                        var fixedUtc = arguments.planTiming.fixedStayDepartures[stayKey];
+                        var fixedSeconds = instantType.parse(fixedUtc).toEpochMilli() / 1000;
+                        var filed = arguments.legs[i].filedTiming ?: {};
+                        if (structKeyExists(filed, "departureUtc") AND filed.departureUtc EQ fixedUtc) {
+                            fixedSeconds += filed.departureFraction;
+                        }
+                        cursor = max(cursor, fixedSeconds);
                     } else {
                         cursor += boundaryMinutes[i] * 60;
                     }
@@ -1902,6 +1928,12 @@
                     "arrivalUtc"=instantType.ofEpochSecond(javaCast("long", round(cursor))).toString()
                 });
                 if (captureDepartures AND boundaryMinutes[i] GT 0) arguments.summary.stayDepartures[stayKey] = result[i].departureUtc;
+                if (captureLegTiming) {
+                    var legTiming = arguments.legs[i].projectionTiming;
+                    legTiming.departureUtc = result[i].departureUtc;
+                    legTiming.departureFraction = legStart - round(legStart);
+                    arguments.summary.legTiming[toString(arguments.legs[i].legOrder)] = legTiming;
+                }
             }
             if (trackSummary) {
                 var finalDate = instantType.ofEpochSecond(javaCast("long", round(cursor))).atZone(zone).toLocalDate();

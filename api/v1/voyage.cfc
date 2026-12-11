@@ -968,12 +968,17 @@
             }
             routeInstanceIdVal = (!isNull(qPlan.route_instance_id[1]) ? val(qPlan.route_instance_id[1]) : 0);
             try {
+                followProjection = createTripProgressProjectionService().getProjectionForStream(streamRow.id);
+            } catch (any followProjectionErr) {
+                followProjection = {};
+            }
+            try {
                 try {
                     publicAuthorityService = createObject("component", "fpw.api.v1.ActiveCruiseViewModelService").init(ds);
                 } catch (any publicAuthorityPathErr) {
                     publicAuthorityService = createObject("component", "api.v1.ActiveCruiseViewModelService").init(ds);
                 }
-                publicAuthority = publicAuthorityService.getPublicFollowAuthority(streamRow.owner_user_id, streamRow.floatplan_id);
+                publicAuthority = publicAuthorityService.getPublicFollowAuthority(streamRow.owner_user_id, streamRow.floatplan_id, followProjection);
             } catch (any publicAuthorityErr) {
                 publicAuthority = {};
             }
@@ -1174,10 +1179,18 @@
 	            );
 	            tMap = getTickCount() - tSectionStart;
 	            tSectionStart = getTickCount();
+                var timelineOptions = {};
+                if ((followProjection.routeTimeline.available ?: false) AND (followProjection.routeTimeline.usesFiledLegTiming ?: false)) {
+                    timelineOptions.effective_speed_kn = followProjection.routeTimeline.summary.effectiveSpeedKn;
+                    timelineOptions.durationByOrder = {};
+                    for (var projectedLeg in followProjection.routeTimeline.legs) {
+                        timelineOptions.durationByOrder[toString(projectedLeg.routeLegOrder)] = projectedLeg.estimatedDurationSeconds;
+                    }
+                }
 		            followTimeline = buildFollowCruiseTimeline(
 		                routeInstanceId=routeInstanceIdVal,
 		                ownerUserId=streamRow.owner_user_id,
-		                opts={}
+		                opts=timelineOptions
 		            );
                     routeMapActiveLegOrder = (structKeyExists(routeMap, "active_leg_order") ? val(routeMap.active_leg_order) : 0);
                     awaitingDepartureState = (tripStarted AND structKeyExists(routeMap, "awaiting_departure") AND routeMap.awaiting_departure EQ true);
@@ -1267,11 +1280,6 @@
             }
 
             // Canonical projection is used only for streams with real canonical segments; legacy diagnostics remain fallback-only.
-            try {
-                followProjection = createTripProgressProjectionService().getProjectionForStream(streamRow.id);
-            } catch (any followProjectionErr) {
-                followProjection = {};
-            }
             if (
                 isStruct(followProjection)
                 AND structKeyExists(followProjection, "authorityWarnings")
@@ -5307,12 +5315,17 @@
                 if (typicalWaitMin LT 0) typicalWaitMin = 0;
                 lockTimeHours = roundTo2((baseCycleMin + typicalWaitMin) / 60);
                 legHours = lockTimeHours;
-                if (effectiveSpeedKn GT 0 AND distNm GT 0) {
-                    legHours = roundTo2(legHours + (distNm / effectiveSpeedKn));
-                } else if (distNm GT 0 AND effectiveSpeedKn LTE 0) {
-                    out.meta.zero_speed_guard = true;
+                if (structKeyExists(optsLocal, "durationByOrder") AND structKeyExists(optsLocal.durationByOrder, key)) {
+                    legHours = optsLocal.durationByOrder[key] / 3600;
+                    cumulativeHours += legHours;
+                } else {
+                    if (effectiveSpeedKn GT 0 AND distNm GT 0) {
+                        legHours = roundTo2(legHours + (distNm / effectiveSpeedKn));
+                    } else if (distNm GT 0 AND effectiveSpeedKn LTE 0) {
+                        out.meta.zero_speed_guard = true;
+                    }
+                    cumulativeHours = roundTo2(cumulativeHours + legHours);
                 }
-                cumulativeHours = roundTo2(cumulativeHours + legHours);
                 if (maxHoursPerDay GT 0 AND cumulativeHours GT 0) {
                     dayBucket = int(ceiling(cumulativeHours / maxHoursPerDay));
                 } else {
@@ -5358,10 +5371,10 @@
                     "start_name"=startName,
                     "end_name"=endName,
                     "dist_nm"=distNm,
-                    "hours"=legHours,
+                    "hours"=roundTo2(legHours),
                     "locks"=lockCount,
                     "lock_details"=legLockDetails,
-                    "cumulative_hours"=adjustedCumulativeHours,
+                    "cumulative_hours"=roundTo2(adjustedCumulativeHours),
                     "progress"={
                         "percent_complete"=progressPct,
                         "last_update_ts"=lastUpdateTs
@@ -5439,6 +5452,7 @@
                 "completed_legs"=completedLegs
             };
             out.meta.inputs_source = inputsSource;
+            if (structKeyExists(optsLocal, "durationByOrder")) out.meta.formula = "leg_hours=projected_leg_duration_seconds/3600";
             out.meta.missing_inputs = missingInputs;
             out.meta.total_days_hint = totalDaysHint;
             return out;

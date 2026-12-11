@@ -396,6 +396,91 @@ component extends="testbox.system.BaseSpec" output=false {
     });
 
     describe("Active Cruise planned waypoint departures", function() {
+      it("counts down filed sailing and lock time once and preserves downstream departures after a late start", function() {
+        withFixture(function(f) {
+          var p={p=num(f.floatPlanId),r=num(f.routeInstanceId),u=num(f.ownerId),code=txt(f.routeCode)};
+          var inputs={pace="AGGRESSIVE",cruising_speed=12,effective_cruising_speed=12,weather_factor_pct=20};
+          p.inputs=txt(serializeJSON(inputs));
+          q("UPDATE route_instances SET template_route_code=:code,routegen_inputs_json=:inputs,status='ACTIVE',
+             started_at='2026-12-11 19:36:08' WHERE id=:r",p);
+          q("UPDATE route_instance_legs SET base_dist_nm=CASE leg_order WHEN 1 THEN 35.4 ELSE 39.9 END WHERE route_instance_id=:r",p);
+          q("INSERT INTO route_instance_legs(route_instance_id,leg_order,start_name,end_name,base_dist_nm,lock_count)
+             VALUES(:r,3,'Preview Cove','Peoria',65.3,3),(:r,4,'Peoria','Grafton',137.2,1)",p);
+          q("INSERT INTO route_instance_leg_progress(user_id,route_instance_id,leg_order,status)
+             VALUES(:u,:r,3,'NOT_STARTED'),(:u,:r,4,'NOT_STARTED')",p);
+          var locksByLeg=[[30,40],[40,40,40],[40,40,40],[40]];
+          for (var leg=1;leg LTE arrayLen(locksByLeg);leg++) {
+            for (var idx=1;idx LTE arrayLen(locksByLeg[leg]);idx++) {
+              p.lock=txt("qa-" & f.fixture & "-" & leg & "-" & idx);
+              p.waitMinutes=num(locksByLeg[leg][idx]-20);
+              p.leg=num(leg);
+              q("INSERT INTO canonical_locks(lock_code,name) VALUES(:lock,'QA lock')",p);
+              q("INSERT INTO lock_delay_model(lock_code,base_cycle_min,typical_wait_min,best_wait_min,worst_wait_min)
+                 VALUES(:lock,20,:waitMinutes,0,30)",p);
+              q("INSERT INTO route_leg_locks(route_code,leg,lock_code) VALUES(:code,:leg,:lock)",p);
+            }
+          }
+          p.stays=txt(serializeJSON([
+            {legOrder=1,startName="Preview Harbor",endName="Preview Lock",minutes=928,plannedDepartureUtc="2026-12-12T15:00:08Z"},
+            {legOrder=2,startName="Preview Lock",endName="Preview Cove",minutes=1094,plannedDepartureUtc="2026-12-13T15:00:50Z"},
+            {legOrder=3,startName="Preview Cove",endName="Peoria",minutes=949,plannedDepartureUtc="2026-12-14T15:00:52Z"}]));
+          q("UPDATE floatplans SET departureTimeUTC='2026-12-11 19:01:00',departureTZ='US/Central',
+             returnTimeUTC='2026-12-15 04:40:25',planned_leg_delays_json=:stays WHERE floatplanId=:p",p);
+          q("UPDATE route_instance_leg_progress SET status='STARTED',leg_started_at='2026-12-11 19:36:08'
+             WHERE route_instance_id=:r AND leg_order=1",p);
+          q("INSERT INTO floatplan_events(floatplan_id,user_id,route_instance_id,route_leg_order,event_type,event_status,occurred_at_utc,source)
+             VALUES(:p,:u,:r,1,'LEG_STARTED','UNDERWAY','2026-12-11 19:36:08','manual'),
+                   (:p,:u,:r,1,'CHECKIN_RECEIVED','ON_TRACK','2026-12-11 22:36:08','manual')",p);
+          q("INSERT INTO floatplan_activity_segments(floatplan_id,user_id,route_instance_id,route_leg_order,local_timezone,segment_type,started_at_utc,source_start_event_id)
+             SELECT :p,:u,:r,1,'US/Central','UNDERWAY',occurred_at_utc,id FROM floatplan_events WHERE floatplan_id=:p AND event_type='LEG_STARTED'",p);
+          var svc=new fpw.api.v1.TripProgressProjectionService().init("fpw");
+          // 12 * (1 - 0.20 * 0.60) = 10.56 knots; add 70, 120, 120 and 40 lock minutes.
+          var expected=["2026-12-12T00:07:16Z","2026-12-12T20:46:50Z","2026-12-13T23:11:52Z","2026-12-15T04:40:25Z"];
+          for (var asOf in ["2026-12-11T19:36:08Z","2026-12-11T23:06:08Z"]) {
+            var projection=svc.getProjection(f.floatPlanId,asOf);
+            for (leg=1;leg LTE 4;leg++) {
+              expect(projection.routeTimeline.legs[leg].arrivalUtc).toBe(expected[leg]);
+              expect(projection.routeTimeline.legs[leg].effectiveSpeedKn).toBe(10.56);
+            }
+          }
+          expect(projection.etaProjection.remainingDurationSeconds).toBe(3668);
+          var followAuthority=new fpw.api.v1.ActiveCruiseViewModelService().init("fpw")
+            .getPublicFollowAuthority(f.ownerId,f.floatPlanId,projection);
+          expect(followAuthority.currentLeg.etaUtc).toBe(expected[1]);
+          expect(followAuthority.timing.finalArrivalUtc).toBe(expected[4]);
+          var voyage=new fpw.api.v1.voyage();
+          makePublic(voyage,"getStreamBootstrap","openFollow");
+          var follow=voyage.openFollow(f.followSlug,f.followToken);
+          expect(follow.SUCCESS).toBeTrue(follow.MESSAGE);
+          expect(follow.timeline.summary.effective_speed_kn).toBe(10.56);
+          expect(follow.timeline.summary.total_hours).toBe(32.14);
+          var expectedHours=[4.52,5.78,8.18,13.66];
+          for (leg=1;leg LTE 4;leg++) expect(follow.timeline.legs[leg].hours).toBe(expectedHours[leg]);
+          q("UPDATE floatplans SET manual_delay_minutes_total=30 WHERE floatPlanId=:p",p);
+          var delayed=svc.getProjectionForStream(f.streamId,"2026-12-11T23:06:08Z");
+          expect(delayed.etaProjection.etaUtc).toBe("2026-12-12T00:37:16Z");
+          expect(delayed.routeTimeline.legs[2].departureUtc).toBe("2026-12-12T15:00:08Z");
+          expect(delayed.routeTimeline.summary.finalArrivalUtc).toBe(expected[4]);
+          expect(svc.getProjection(f.floatPlanId,"2026-12-12T00:08:00Z").etaProjection.remainingDurationSeconds).toBe(1800);
+          q("UPDATE floatplans SET manual_delay_minutes_total=0 WHERE floatPlanId=:p",p);
+          expect(svc.getProjectionForStream(f.streamId,"2026-12-11T23:06:08Z").etaProjection.etaUtc).toBe(expected[1]);
+          var expired=svc.getProjection(f.floatPlanId,"2026-12-12T00:08:00Z");
+          expect(expired.etaProjection.remainingDurationSeconds).toBe(0);
+          expect(expired.currentLeg.status).toBe("STARTED");
+          expect(expired.routeTimeline.legs[2].status).toBe("NOT_STARTED");
+
+          // After one hour at 10.56 kn, 24.84 NM remain. At 5.28 kn plus 70 lock minutes the ETA is 02:28:24.
+          inputs.active_trip_floatplan_id=f.floatPlanId;
+          inputs.active_trip_pace="BALANCED";
+          inputs.active_trip_updated_at_utc="2026-12-11T20:36:08Z";
+          p.inputs=txt(serializeJSON(inputs));
+          q("UPDATE route_instances SET routegen_inputs_json=:inputs WHERE id=:r",p);
+          for (asOf in ["2026-12-11T20:36:08Z","2026-12-11T23:06:08Z"]) {
+            projection=svc.getProjection(f.floatPlanId,asOf);
+            expect(projection.etaProjection.etaUtc).toBe("2026-12-12T02:28:24Z");
+          }
+        },false,true);
+      });
       it("absorbs early and late starts against each original departure without starting the next leg", function() {
         withFixture(function(f) {
           prepareSuggestionRoute(f,60,30);

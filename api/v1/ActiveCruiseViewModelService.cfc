@@ -294,6 +294,7 @@
   <cffunction name="getPublicFollowAuthority" access="public" returntype="struct" output="false">
     <cfargument name="userId" type="numeric" required="true">
     <cfargument name="floatPlanId" type="numeric" required="true">
+    <cfargument name="liveProjection" type="struct" required="false" default="#{}#">
     <cfscript>
       var out = basePublicFollowAuthority();
       var authorityModel = baseModel();
@@ -349,7 +350,8 @@
       monitoring = buildMonitoringSection(qMonitoring, qPlan);
       qProgress = loadRouteProgress(safeNumber(qPlan.route_instance_id[1]), arguments.userId);
       progressSummary = summarizeRouteProgress(qProgress);
-      projection = loadProjection(arguments.floatPlanId, authorityModel);
+      projection = (val(arguments.liveProjection.floatPlanId ?: 0) EQ arguments.floatPlanId)
+        ? arguments.liveProjection : loadProjection(arguments.floatPlanId, authorityModel);
       routeTimeline = extractRouteTimeline(projection);
       routeSummary = (
         structKeyExists(routeTimeline, "summary")
@@ -784,7 +786,7 @@
         if (arguments.previewUserId GT 0) {
           return service.getPlannedProjection(arguments.previewUserId, arguments.floatPlanId);
         }
-        return service.getProjection(arguments.floatPlanId, "", { "includeOperationalLockTime" = false });
+        return service.getProjection(arguments.floatPlanId);
       } catch (any projectionErr) {
         addWarning(arguments.model, "ACTIVE_CRUISE_PROJECTION_ERROR", projectionErr.message, "TripProgressProjectionService");
         return {

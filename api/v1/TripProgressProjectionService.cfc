@@ -272,6 +272,23 @@
             paceMeta = buildPaceMeta(routeInputs, arguments.floatPlanId);
             speedKn = resolveEffectiveSpeed(routeInputs, arguments.floatPlanId);
             progressSpeedKn = resolveProgressSpeed(routeInputs);
+            var filedLegs = {};
+            var currentTiming = {};
+            if (projectionOptions.includeOperationalLockTime AND safeString(qPlan.status[1]) EQ "ACTIVE") {
+                filedLegs = loadFiledLegTiming(qPlan, qLegs, paceMeta);
+                currentTiming = filedLegs[toString(currentLeg.routeLegOrder ?: 0)] ?: {};
+                if (structCount(currentTiming)) {
+                    speedKn = currentTiming.speedKn;
+                    paceMeta.weatherAdjustedSpeedKn = speedKn;
+                    currentLeg.distanceNm = currentTiming.distanceNm;
+                }
+                for (var row = 1; row LTE qLegs.recordCount; row++) {
+                    var orderKey = toString(qLegs.leg_order[row]);
+                    if (structKeyExists(filedLegs, orderKey)) {
+                        querySetCell(qLegs, "base_dist_nm", filedLegs[orderKey].distanceNm, row);
+                    }
+                }
+            }
             manualDelayMinutes = max(0, safeNumber(qPlan.manual_delay_minutes_total[1]));
             out.pace = paceMeta;
 
@@ -283,10 +300,21 @@
             dayBounds = getLocalDayBounds(asOfDt, departureTz);
             todayProgress = buildTodayProgress(segmentsForProjection, dayBounds, asOfDt, progressSpeedKn, out);
             currentLegProgress = buildCurrentLegProgress(currentLeg, segmentsForProjection, asOfDt, progressSpeedKn, out);
-            etaProjection = buildEtaProjection(currentLeg, currentLegProgress, diagnosticOpenSegments, canonicalOpenSegments, asOfDt, speedKn, manualDelayMinutes);
-            routeTimeline = buildRouteTimeline(qPlan, qLegs, qProgress, currentLeg, currentLegProgress, etaProjection, canonicalSegments, asOfDt, speedKn, out, projectionOptions, paceMeta);
+            if (structCount(currentTiming) AND currentTiming.speedKn NEQ currentTiming.filedSpeedKn
+                AND isDate(currentLeg.startedAtUtc) AND isDate(paceMeta.updatedAtUtc)) {
+                // An explicit pace change reprices only sailing still ahead at the time of the change.
+                var underwayBeforePaceChange = sumUnderwayOverlapSeconds(
+                    filterSegmentsForCurrentLeg(segmentsForProjection, currentLeg, out),
+                    parseIsoUtc(currentLeg.startedAtUtc), parseIsoUtc(paceMeta.updatedAtUtc)
+                );
+                var previousCruisingSeconds = min(underwayBeforePaceChange, currentTiming.cruisingSeconds);
+                currentTiming.durationSeconds += previousCruisingSeconds * (1 - currentTiming.filedSpeedKn / currentTiming.speedKn);
+            }
+            etaProjection = buildEtaProjection(currentLeg, currentLegProgress, diagnosticOpenSegments, canonicalOpenSegments, asOfDt, speedKn, manualDelayMinutes, currentTiming);
+            routeTimeline = buildRouteTimeline(qPlan, qLegs, qProgress, currentLeg, currentLegProgress, etaProjection, canonicalSegments, asOfDt, speedKn, out, projectionOptions, paceMeta, filedLegs);
+            if (structCount(filedLegs)) routeTimeline.usesFiledLegTiming = true;
             var draftItinerary = projectionOptions.allowDraftScheduledProjection AND safeString(qPlan.status[1]) EQ "DRAFT";
-            applyPlannedLegDelays(qPlan, qLegs, routeInputs, routeTimeline, canonicalSegments, asOfDt, draftItinerary);
+            applyPlannedLegDelays(qPlan, qLegs, routeInputs, routeTimeline, canonicalSegments, asOfDt, draftItinerary, filedLegs);
 
             out.dailyWindow.localDate = dayBounds.localDate;
             out.dailyWindow.dayStartUtc = formatUtc(dayBounds.startUtc);
@@ -335,7 +363,7 @@
         <cfargument name="options" type="any" required="false" default="">
         <cfscript>
             var out = {
-                "includeOperationalLockTime" = false,
+                "includeOperationalLockTime" = true,
                 "allowDraftScheduledProjection" = false
             };
 
@@ -349,6 +377,34 @@
             return out;
         </cfscript>
     </cffunction>
+
+    <cfscript>
+        private any function createRouteTimelineService() {
+            try {
+                return createObject("component", "fpw.api.v1.RouteTimelineService").init(variables.datasource);
+            } catch (any servicePathErr) {
+                return createObject("component", "api.v1.RouteTimelineService").init(variables.datasource);
+            }
+        }
+
+        private struct function loadFiledLegTiming(required query plan, required query legs, required struct pace) {
+            var departure = getScheduledDepartureUtc(arguments.plan);
+            if (!arguments.legs.recordCount OR !isDate(departure) OR val(arguments.legs.generated_route_id[1]) LTE 0) return {};
+            var zone = normalizeProjectionTimezone(resolveDepartureTimezone(arguments.plan));
+            var rawDelays = safeString(arguments.plan.planned_leg_delays_json[1] ?: "");
+            var timing = {
+                departureUtc=formatUtc(departure), timezone=zone, routeInstanceId=arguments.plan.route_instance_id[1],
+                delays=len(rawDelays) ? deserializeJSON(rawDelays) : [], captainPlannedStaysOnly=true,
+                includeScheduledLegs=true, captureLegTiming=true
+            };
+            if (arguments.pace.isActiveTripOverride) timing.activePaceSpeedKn = arguments.pace.effectiveSpeedKn;
+            var schedule = createRouteTimelineService().generateCruiseTimeline(
+                userId=arguments.plan.userId[1], routeId=arguments.legs.generated_route_id[1],
+                startDate=dateTimeFormat(departure, "yyyy-mm-dd", zone), planTiming=timing
+            );
+            return schedule.plannedSummary.legTiming ?: {};
+        }
+    </cfscript>
 
     <cffunction name="loadPlan" access="private" returntype="query" output="false">
         <cfargument name="floatPlanId" type="numeric" required="true">
@@ -922,11 +978,12 @@
         <cfargument name="asOfUtc" type="date" required="true">
         <cfargument name="speedKn" type="numeric" required="true">
         <cfargument name="manualDelayMinutes" type="numeric" required="false" default="0">
+        <cfargument name="filedTiming" type="struct" required="false" default="#{}#">
         <cfscript>
             var openSegments = (arrayLen(arguments.canonicalOpenSegments) ? arguments.canonicalOpenSegments : arguments.diagnosticOpenSegments);
             var isPaused = false;
             var expectedResumeAtUtc = "";
-            var remainingHours = 0;
+            var remainingSeconds = 0;
             var etaDt = "";
             var openType = "";
             var manualDelayMinutesVal = max(0, safeNumber(arguments.manualDelayMinutes));
@@ -972,17 +1029,19 @@
                 expectedResumeAtUtc = openSegments[arrayLen(openSegments)].expectedResumeAtUtc;
             }
 
-            remainingHours = safeNumber(arguments.currentLegProgress.remainingNm) / arguments.speedKn;
+            if (structCount(arguments.filedTiming)) {
+                remainingSeconds = max(0, arguments.filedTiming.durationSeconds - arguments.currentLegProgress.underwaySeconds);
+                arguments.filedTiming.arrivalFraction = remainingSeconds - round(remainingSeconds);
+            } else {
+                remainingSeconds = safeNumber(arguments.currentLegProgress.remainingNm) / arguments.speedKn * 3600;
+            }
+            remainingSeconds += manualDelayMinutesVal * 60;
             if (isPaused) {
                 if (isDate(expectedResumeAtUtc)) {
-                    etaDt = dateAdd("s", round(remainingHours * 3600), parseIsoUtc(expectedResumeAtUtc));
+                    etaDt = dateAdd("s", round(remainingSeconds), parseIsoUtc(expectedResumeAtUtc));
                 }
             } else {
-                etaDt = dateAdd("s", round(remainingHours * 3600), arguments.asOfUtc);
-            }
-
-            if (isDate(etaDt) AND manualDelayMinutesVal GT 0) {
-                etaDt = dateAdd("n", manualDelayMinutesVal, etaDt);
+                etaDt = dateAdd("s", round(remainingSeconds), arguments.asOfUtc);
             }
             if (isDate(etaDt)) {
                 remainingDurationSeconds = max(0, dateDiff("s", arguments.asOfUtc, etaDt));
@@ -1019,6 +1078,7 @@
         <cfargument name="out" type="struct" required="true">
         <cfargument name="projectionOptions" type="struct" required="true">
         <cfargument name="paceMeta" type="struct" required="false" default="#{}#">
+        <cfargument name="filedLegs" type="struct" required="false" default="#{}#">
         <cfscript>
             var timeline = {};
             var i = 0;
@@ -1093,7 +1153,7 @@
                 )
                 AND canAttemptScheduledRouteTimeline(arguments.qPlan, arguments.qProgress, arguments.currentLeg, arguments.canonicalSegments, arguments.out, arguments.projectionOptions)
             ) {
-                return buildScheduledRouteTimelineProjection(arguments.qPlan, arguments.qLegs, arguments.qProgress, arguments.currentLeg, arguments.asOfUtc, arguments.speedKn, timeline, arguments.out, arguments.projectionOptions);
+                return buildScheduledRouteTimelineProjection(arguments.qPlan, arguments.qLegs, arguments.qProgress, arguments.currentLeg, arguments.asOfUtc, arguments.speedKn, timeline, arguments.out, arguments.projectionOptions, false, arguments.filedLegs);
             }
 
             if (!structKeyExists(arguments.out, "eventLedger") OR !structKeyExists(arguments.out.eventLedger, "count") OR safeNumber(arguments.out.eventLedger.count) LTE 0) {
@@ -1171,8 +1231,9 @@
                     safeNumber(arguments.qLegs.lock_leg_order[i]),
                     safeNumber(arguments.qLegs.lock_count[i])
                 );
-                lockTimeMinutes = (arguments.projectionOptions.includeOperationalLockTime ? getOperationalLockTimeMinutes(legLockModel) : 0);
-                legDurationSeconds = round((distanceNm / arguments.speedKn) * 3600) + round(lockTimeMinutes * 60);
+                var filed = arguments.filedLegs[toString(legOrder)] ?: {};
+                lockTimeMinutes = (structCount(filed) ? filed.lockSeconds / 60 : 0);
+                legDurationSeconds = structCount(filed) ? round(filed.durationSeconds) : round(distanceNm / arguments.speedKn * 3600);
                 legEstimatedDurationSeconds = legDurationSeconds;
                 legRemainingDurationSeconds = legDurationSeconds;
                 durationAuthority = (lockTimeMinutes GT 0 ? "pace_weather_speed_plus_operational_lock_time" : "pace_weather_speed");
@@ -1198,25 +1259,16 @@
                     legPct = safeNumber(arguments.currentLegProgress.percentComplete);
                     departureUtc = arguments.currentLeg.startedAtUtc;
                     etaUtc = (structKeyExists(arguments.etaProjection, "etaUtc") ? arguments.etaProjection.etaUtc : "");
-                    legRemainingDurationSeconds = (structKeyExists(arguments.etaProjection, "remainingDurationSeconds") ? safeNumber(arguments.etaProjection.remainingDurationSeconds) : round((legRemainingNm / arguments.speedKn) * 3600)) + round(lockTimeMinutes * 60);
-                    durationAuthority = (lockTimeMinutes GT 0 ? "current_leg_eta_projection_plus_operational_lock_time" : "current_leg_eta_projection");
-                    if (len(etaUtc) AND lockTimeMinutes GT 0) {
-                        etaUtc = formatUtc(dateAdd("s", round(lockTimeMinutes * 60), parseIsoUtc(etaUtc)));
-                    }
+                    legRemainingDurationSeconds = arguments.etaProjection.remainingDurationSeconds;
+                    durationAuthority = (structCount(filed) ? "filed_leg_duration_less_underway_time" : "current_leg_eta_projection");
                     arrivalUtc = etaUtc;
                     departureSource = "route_instance_leg_progress.leg_started_at";
-                    arrivalSource = (lockTimeMinutes GT 0 ? "etaProjection.etaUtc_plus_operational_lock_time" : "etaProjection.etaUtc");
+                    arrivalSource = "etaProjection.etaUtc";
                     if (len(etaUtc)) {
                         priorArrivalDt = parseIsoUtc(etaUtc);
                         finalArrivalUtc = etaUtc;
                     }
                     manualDelayAppliedToFuture = (manualDelayMinutes GT 0);
-                    if (lockTimeMinutes GT 0) {
-                        arrayAppend(legWarnings, {
-                            "code" = "LOCK_TIME_NOT_POSITION_AWARE",
-                            "message" = "Operational lock time is applied in full to the current leg ETA; remaining-lock position awareness is not included in this phase."
-                        });
-                    }
                     if (safeString(arguments.currentLeg.status) EQ "NOT_STARTED" AND len(safeString(arguments.currentLeg.startedAtUtc))) {
                         arrayAppend(legWarnings, {
                             "code" = "LEG_STARTED_STATUS_NOT_STARTED",
@@ -1251,7 +1303,7 @@
                     "isCompleted" = isCompleted,
                     "isFuture" = isFuture,
                     "distanceNm" = roundTo1(distanceNm),
-                    "effectiveSpeedKn" = arguments.speedKn,
+                    "effectiveSpeedKn" = (structCount(filed) ? filed.speedKn : arguments.speedKn),
                     "startedAtUtc" = startedAtUtc,
                     "completedAtUtc" = completedAtUtc,
                     "departureUtc" = departureUtc,
@@ -1362,6 +1414,7 @@
         <cfargument name="out" type="struct" required="true">
         <cfargument name="projectionOptions" type="struct" required="true">
         <cfargument name="plannedPreview" type="boolean" required="false" default="false">
+        <cfargument name="filedLegs" type="struct" required="false" default="#{}#">
         <cfscript>
             var scheduledTimeline = duplicate(arguments.timeline);
             var scheduledDepartureDt = getScheduledDepartureUtc(arguments.qPlan);
@@ -1460,9 +1513,10 @@
                     safeNumber(arguments.qLegs.lock_leg_order[i]),
                     safeNumber(arguments.qLegs.lock_count[i])
                 );
-                lockTimeMinutes = (arguments.projectionOptions.includeOperationalLockTime ? getOperationalLockTimeMinutes(legLockModel) : 0);
+                var filed = arguments.filedLegs[toString(legOrder)] ?: {};
+                lockTimeMinutes = (structCount(filed) ? filed.lockSeconds / 60 : 0);
                 durationAvailable = arguments.speedKn GT 0 AND distanceNm GT 0;
-                legDurationSeconds = (durationAvailable ? round((distanceNm / arguments.speedKn) * 3600) + round(lockTimeMinutes * 60) : 0);
+                legDurationSeconds = structCount(filed) ? round(filed.durationSeconds) : (durationAvailable ? round(distanceNm / arguments.speedKn * 3600) : 0);
                 durationAuthority = (durationAvailable ? (lockTimeMinutes GT 0 ? "scheduled_projection_plus_operational_lock_time" : "scheduled_projection") : "unavailable");
                 if (timingAvailable) {
                     arrivalDt = dateAdd("s", legDurationSeconds, departureDt);
@@ -1487,7 +1541,7 @@
                     "isCompleted" = false,
                     "isFuture" = !isCurrent,
                     "distanceNm" = roundTo1(distanceNm),
-                    "effectiveSpeedKn" = arguments.speedKn,
+                    "effectiveSpeedKn" = (structCount(filed) ? filed.speedKn : arguments.speedKn),
                     "startedAtUtc" = "",
                     "completedAtUtc" = "",
                     "departureUtc" = departureUtc,
@@ -1535,12 +1589,14 @@
         <cfargument name="segments" type="array" required="false" default="#[]#">
         <cfargument name="asOfUtc" type="any" required="false" default="">
         <cfargument name="draftItinerary" type="boolean" required="false" default="false">
+        <cfargument name="filedLegs" type="struct" required="false" default="#{}#">
         <cfscript>
             if (!arguments.timeline.available) return;
             var wizardItinerary = arguments.draftItinerary AND arguments.timeline.authority EQ "scheduled_projection"
                 AND arguments.qLegs.recordCount GT 0 AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0;
             var rawDelays = safeString(arguments.qPlan.planned_leg_delays_json[1] ?: "");
-            if (!len(rawDelays) AND !wizardItinerary) return;
+            var hasFiledTiming = !structIsEmpty(arguments.filedLegs);
+            if (!len(rawDelays) AND !wizardItinerary AND !hasFiledTiming) return;
             var delays = len(rawDelays) ? deserializeJSON(rawDelays) : [];
             if (!isArray(delays)) return;
             var hasDelay = false;
@@ -1550,7 +1606,7 @@
                     break;
                 }
             }
-            if (!hasDelay AND !wizardItinerary) return;
+            if (!hasDelay AND !wizardItinerary AND !hasFiledTiming) return;
 
             var legs = arguments.timeline.legs;
             var departure = getScheduledDepartureUtc(arguments.qPlan);
@@ -1572,12 +1628,7 @@
                 "delays" = delays,
                 "earliestDepartureUtc" = legs[first].departureUtc
             };
-            var service = "";
-            try {
-                service = createObject("component", "fpw.api.v1.RouteTimelineService").init(variables.datasource);
-            } catch (any servicePathErr) {
-                service = createObject("component", "api.v1.RouteTimelineService").init(variables.datasource);
-            }
+            var service = createRouteTimelineService();
 
             var plannedTimes = [];
             var operationalStays = safeString(arguments.qPlan.status[1]) EQ "ACTIVE"
@@ -1590,7 +1641,7 @@
             }
             var activePaceOverride = (arguments.routeInputs.active_trip_floatplan_id ?: 0) EQ arguments.qPlan.floatPlanId[1]
                 AND len(trim(arguments.routeInputs.active_trip_pace ?: ""));
-            if (wizardItinerary OR (!live AND !activePaceOverride AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0)) {
+            if (wizardItinerary OR (!hasFiledTiming AND !live AND !activePaceOverride AND safeNumber(arguments.qLegs.generated_route_id[1]) GT 0)) {
                 if (wizardItinerary) {
                     timing.includeScheduledLegs = true;
                     timing.captainPlannedStaysOnly = true;
@@ -1609,9 +1660,11 @@
             } else {
                 var futureLegs = [];
                 for (var i = first; i LTE arrayLen(legs); i++) {
+                    var filed = arguments.filedLegs[toString(legs[i].routeLegOrder)] ?: {};
                     arrayAppend(futureLegs, {
                         "legOrder" = legs[i].routeLegOrder, "startName" = legs[i].fromName,
-                        "endName" = legs[i].toName, "durationSeconds" = legs[i].estimatedDurationSeconds
+                        "endName" = legs[i].toName, "durationSeconds" = (structCount(filed) ? filed.durationSeconds : legs[i].estimatedDurationSeconds),
+                        "filedTiming" = filed
                     });
                 }
                 if (first GT 1) {
@@ -1620,6 +1673,10 @@
                     timing.priorLeg = { "legOrder" = prior.routeLegOrder, "startName" = prior.fromName, "endName" = prior.toName };
                     // The operational projection already includes any manual delay or expected resume.
                     timing.priorArrivalUtc = timing.earliestDepartureUtc;
+                    var priorTiming = arguments.filedLegs[toString(prior.routeLegOrder)] ?: {};
+                    if (prior.isCurrent AND structKeyExists(priorTiming, "arrivalFraction")) {
+                        timing.priorArrivalFraction = priorTiming.arrivalFraction;
+                    }
                     if (!operationalStays) {
                         var dayStart = parseIsoUtc(service.getPlanDayStartUtc(timing.departureUtc, timing.timezone, timing.priorArrivalUtc));
                         timing.usedDaySeconds = usedTravelSecondsAtArrival(prior, arguments.timeline, arguments.segments, arguments.asOfUtc, dayStart);
@@ -2188,20 +2245,6 @@
                 return "Delay estimate unavailable";
             }
             return "Best " & numberFormat(arguments.bestDelayMinutes, "0") & " min / Typical " & numberFormat(arguments.typicalDelayMinutes, "0") & " min / Worst " & numberFormat(arguments.worstDelayMinutes, "0") & " min";
-        </cfscript>
-    </cffunction>
-
-    <cffunction name="getOperationalLockTimeMinutes" access="private" returntype="numeric" output="false">
-        <cfargument name="legLockModel" type="struct" required="true">
-        <cfscript>
-            if (
-                !structKeyExists(arguments.legLockModel, "lockSummary")
-                OR !isStruct(arguments.legLockModel.lockSummary)
-                OR !structKeyExists(arguments.legLockModel.lockSummary, "operationalLockTimeMinutes")
-            ) {
-                return 0;
-            }
-            return max(0, safeNumber(arguments.legLockModel.lockSummary.operationalLockTimeMinutes));
         </cfscript>
     </cffunction>
 
