@@ -561,6 +561,8 @@
 
   var RESCUE_AUTHORITY_SELECTION_FIELD = "RESCUE_AUTHORITY_SELECTION";
   var RESCUE_AUTHORITY_SELECTION_MESSAGE = "Select a rescue authority.";
+  var RESCHEDULE_ETA_ERROR = "A final arrival after this departure could not be calculated. Check the route and try again, or choose a departure before the saved return.";
+  var RESCHEDULE_PREVIEW_ERROR = "The revised final arrival could not be calculated. Check the route and try again.";
   var NA_RESCUE_CENTER_ID = -1;
   var NA_RESCUE_AUTHORITY_LABEL = "N/A - Call 911";
   var NA_RESCUE_AUTHORITY_PHONE = "911";
@@ -959,7 +961,7 @@
 
   function retainRouteReturn(plan, suggestion) {
     var value = toDateTimeLocal(plan.RETURN_TIME);
-    return !!value && (value !== suggestion.lastReturnTime || suggestion.manualReturnEdited);
+    return !!value && (value !== suggestion.lastReturnTime || suggestion.manualReturnEdited || suggestion.reschedulingDraft);
   }
 
   function applyClientUtcFields(plan) {
@@ -1102,12 +1104,22 @@
           applying: false,
           lastReturnTime: "",
           lastReturnTimezone: "",
-          manualReturnEdited: false
+          manualReturnEdited: false,
+          reschedulingDraft: false,
+          updatedReturnNotice: ""
         }
       };
     },
 
     computed: {
+      needsRescheduledReturn: function () {
+        if (!this.routeReturnSuggestion.reschedulingDraft) return false;
+        var plan = this.buildSavePayload().FLOATPLAN;
+        var departure = utcInstant(plan.DEPARTURE_TIME_UTC);
+        var declared = utcInstant(plan.RETURN_TIME_UTC);
+        return !!(departure && declared && declared <= departure);
+      },
+
       showRouteItinerary: function () {
         return this.isFromRoutePlan() && this.routeDefaults.LEGS.length > 0 && String(this.fp.FLOATPLAN.STATUS).toUpperCase() === "DRAFT";
       },
@@ -1420,6 +1432,11 @@
             if (!errors) errors = {};
             errors.RETURN_TIME = ["Return must be in the future."];
           }
+          if (errors && errors.RETURN_TIME && this.routeReturnSuggestion.reschedulingDraft) {
+            errors.DEPARTURE_TIME = [this.needsRescheduledReturn ? RESCHEDULE_ETA_ERROR :
+              "The saved return is in the past. Choose a future departure to recalculate the trip."];
+            delete errors.RETURN_TIME;
+          }
         }
 
         if (stepNumber === 3 || stepNumber === 6) {
@@ -1580,12 +1597,36 @@
       },
 
       handleDepartureTimingChanged: function (field) {
+        var plan = this.fp.FLOATPLAN;
+        var state = this.routeReturnSuggestion;
+        if (plan.FLOATPLANID > 0 && String(plan.STATUS).toUpperCase() === "DRAFT" && !hasActualDeparture(plan) &&
+            plan.RETURN_TIME && (plan.RETURN_TIME_UTC || retainRouteReturn(plan, state))) {
+          state.reschedulingDraft = true;
+        }
+        if (this.statusMessage && [state.updatedReturnNotice, RESCHEDULE_ETA_ERROR, RESCHEDULE_PREVIEW_ERROR].includes(this.statusMessage.message)) {
+          this.clearStatus();
+        }
+        if (this.getError("DEPARTURE_TIME") === RESCHEDULE_ETA_ERROR) this.clearFieldError("DEPARTURE_TIME");
+        state.updatedReturnNotice = "";
         if (field === "DEPARTURE_TIMEZONE") {
           this.fp.FLOATPLAN.RETURN_TIMEZONE = this.fp.FLOATPLAN.DEPARTURE_TIMEZONE;
         }
         this.preciseRouteClocks.DEPARTURE = null;
         this.clearFieldError(field);
         this.$nextTick(this.requestRouteReturnSuggestion);
+      },
+
+      resolveRescheduledReturn: async function () {
+        // The departure input queues its preview on the next Vue tick.
+        await this.$nextTick();
+        var state = this.routeReturnSuggestion;
+        if (this.needsRescheduledReturn && !state.pending) this.requestRouteReturnSuggestion();
+        while (this.needsRescheduledReturn && state.pending) await state.pending;
+        if (!this.needsRescheduledReturn) return true;
+        this.setFieldError("DEPARTURE_TIME", RESCHEDULE_ETA_ERROR);
+        if (this.step === 2) this.$nextTick(this.focusFirstError);
+        else this.setStatus(RESCHEDULE_ETA_ERROR, false);
+        return false;
       },
 
       handleReturnTimeInput: function () {
@@ -1666,7 +1707,11 @@
       saveCurrentPlan: async function () {
         var plan = this.fp.FLOATPLAN;
         var state = this.routeReturnSuggestion;
+        if (this.needsRescheduledReturn && !(await this.resolveRescheduledReturn())) throw { MESSAGE: RESCHEDULE_ETA_ERROR };
         var scheduleFailure = "The route schedule could not be recalculated. Check the departure and try again.";
+        function needsLatestSchedule() {
+          return state.reschedulingDraft || !retainRouteReturn(plan, state);
+        }
         if (this.showPlannedDelays && this.plannedDelayError) {
           this.expandInvalidItineraryLegs();
           throw { MESSAGE: this.plannedDelayError };
@@ -1679,13 +1724,13 @@
           if (this.plannedDelayRows.some(function (row) { return row.edited; }) && (!plan.DEPARTURE_TIME || !plan.DEPARTURE_TIMEZONE)) {
             throw { MESSAGE: scheduleFailure };
           }
-        } else if (this.isFromRoutePlan() && String(plan.STATUS).toUpperCase() === "DRAFT" && !retainRouteReturn(plan, state)) {
+        } else if (this.isFromRoutePlan() && String(plan.STATUS).toUpperCase() === "DRAFT" && needsLatestSchedule()) {
           // The departure input queues its preview on the next Vue tick.
           await this.$nextTick();
-          while (state.pending && !retainRouteReturn(plan, state)) {
+          while (state.pending && needsLatestSchedule()) {
             var requested = state.requestId;
             var calculated = await state.pending;
-            if (!calculated && requested === state.requestId && !retainRouteReturn(plan, state)) {
+            if (!calculated && requested === state.requestId && needsLatestSchedule()) {
               throw { MESSAGE: scheduleFailure };
             }
           }
@@ -1762,7 +1807,7 @@
         }
 
         var keepReturn = retainRouteReturn(plan, state);
-        if (keepReturn && !this.showRouteItinerary && !this.showPlannedDelays) {
+        if (keepReturn && !this.showRouteItinerary && !this.showPlannedDelays && !this.needsRescheduledReturn) {
           return;
         }
 
@@ -1784,7 +1829,7 @@
               return false;
             }
             var suggestedReturnTime = toDateTimeLocal(data && data.SUGGESTED_RETURN_TIME);
-            if (!suggestedReturnTime) {
+            if (!suggestedReturnTime || data.SUCCESS === false) {
               return false;
             }
             var suggestedTimezone = (data.SUGGESTED_RETURN_TIMEZONE || departureTimezone || "").toString().trim();
@@ -1803,10 +1848,15 @@
               if (self.syncPlannedStays(schedule, suggestedTimezone)) return self.requestRouteReturnSuggestion();
               if (self.plannedDelayError) return false;
             }
+            var replaceDeadline = self.needsRescheduledReturn;
+            var instant = utcInstant(data.SUGGESTED_RETURN_TIME_UTC);
+            if (state.reschedulingDraft && (!instant || instant <= utcInstant(payload.DEPARTURE_TIME_UTC) || instant < new Date())) {
+              return false;
+            }
             self.suggestedReturnLabel = formatPlannedTime(data.SUGGESTED_RETURN_TIME_UTC, suggestedTimezone)
               || suggestedReturnTime.replace("T", " ") + " " + suggestedTimezone;
-            self.suggestedReturnUtcLabel = formatItineraryUtc(utcInstant(data.SUGGESTED_RETURN_TIME_UTC));
-            if (keepReturn || retainRouteReturn(plan, state)) {
+            self.suggestedReturnUtcLabel = formatItineraryUtc(instant);
+            if (!replaceDeadline && (keepReturn || retainRouteReturn(plan, state))) {
               return true;
             }
             state.applying = true;
@@ -1815,7 +1865,6 @@
                 plan.RETURN_TIMEZONE = suggestedTimezone;
               }
               var local = data.SUGGESTED_RETURN_TIME;
-              var instant = utcInstant(data.SUGGESTED_RETURN_TIME_UTC);
               if (instant && plan.RETURN_TIMEZONE !== suggestedTimezone) {
                 local = new Date(instant.getTime() + getTimeZoneOffset(plan.RETURN_TIMEZONE, instant, true)).toISOString().slice(0, 19);
               }
@@ -1824,6 +1873,11 @@
               state.lastReturnTimezone = suggestedTimezone;
               self.preciseRouteClocks.RETURN = {local: local, zone: plan.RETURN_TIMEZONE, utc: data.SUGGESTED_RETURN_TIME_UTC};
               state.manualReturnEdited = false;
+              if (replaceDeadline) {
+                state.updatedReturnNotice = "Declared return updated to " + formatPlannedTime(data.SUGGESTED_RETURN_TIME_UTC, plan.RETURN_TIMEZONE) + " for the revised departure.";
+                self.clearFieldError("DEPARTURE_TIME");
+                self.setStatus(state.updatedReturnNotice, true);
+              }
             } finally {
               state.applying = false;
             }
@@ -1839,6 +1893,11 @@
             if (requestId === state.requestId) {
               state.isLoading = false;
               state.pending = null;
+              if (self.needsRescheduledReturn) {
+                self.setFieldError("DEPARTURE_TIME", RESCHEDULE_ETA_ERROR);
+              } else if (state.reschedulingDraft && !self.suggestedReturnLabel && !self.plannedDelayError) {
+                self.setStatus(RESCHEDULE_PREVIEW_ERROR, false);
+              }
             }
           });
         return state.pending;
@@ -1872,17 +1931,22 @@
           return;
         }
         if (this.memberNameRequired && !(await this.ensureMemberName())) return;
+        if (this.needsRescheduledReturn) {
+          var previousStep = this.step;
+          if (!(await this.resolveRescheduledReturn()) || this.step !== previousStep || this.navigationBusy) return;
+        }
         if (!this.validateStep(this.step)) {
           return;
         }
         if (targetStep > this.step + 1 && !this.validateStepsThrough(targetStep - 1, this.step + 1)) return;
-        var saveDelaysForPreview = this.step === this.totalSteps - 1 && this.hasDelayScheduleToSave;
-        if (saveDelaysForPreview) {
+        var saveScheduleForPreview = targetStep === this.totalSteps &&
+          (this.routeReturnSuggestion.reschedulingDraft || (this.step === this.totalSteps - 1 && this.hasDelayScheduleToSave));
+        if (saveScheduleForPreview) {
           this.isSaving = true;
           try {
             this.applySaveResponse(await this.saveCurrentPlan());
           } catch (err) {
-            this.handleError(err, "Unable to save the planned delays before preview.");
+            this.handleError(err, "Unable to save the itinerary before preview.");
             return;
           } finally {
             this.isSaving = false;
@@ -1890,8 +1954,9 @@
         }
         this.completedThrough = Math.max(this.completedThrough, targetStep - 1);
         this.moveToStep(targetStep);
-        this.clearStatus();
-        if (saveDelaysForPreview || (this.returnSurface === "dashboard_modal" && targetStep === this.totalSteps &&
+        this.setStatus(this.routeReturnSuggestion.updatedReturnNotice, true);
+        this.routeReturnSuggestion.updatedReturnNotice = "";
+        if (saveScheduleForPreview || (this.returnSurface === "dashboard_modal" && targetStep === this.totalSteps &&
             !this.pdfPreviewBlob && !this.pdfPreviewLoading)) this.loadPdfPreview();
       },
 
@@ -2398,6 +2463,10 @@
         );
         var priorPlanId = this.fp.FLOATPLAN.FLOATPLANID;
         var priorStops = this.plannedDelayRows;
+        if (this.routeReturnSuggestion.reschedulingDraft) {
+          this.routeReturnSuggestion.reschedulingDraft = false;
+          this.routeReturnSuggestion.lastReturnTime = "";
+        }
         this.fp.FLOATPLAN = normalizeFloatPlan(response.FLOATPLAN || response, this.preciseRouteClocks);
         var samePlan = priorPlanId > 0 && priorPlanId === this.fp.FLOATPLAN.FLOATPLANID;
         this.plannedDelayRows = buildPlannedDelayRows(this.routeDefaults.LEGS, this.fp.FLOATPLAN.PLANNED_LEG_DELAYS)
@@ -2444,6 +2513,7 @@
         }
 
         if (this.memberNameRequired && !(await this.ensureMemberName())) return;
+        if (this.needsRescheduledReturn && (!(await this.resolveRescheduledReturn()) || this.isSaving)) return;
         if (!this.validateStepsThrough(this.step)) {
           return;
         }
@@ -2453,7 +2523,9 @@
         return this.saveCurrentPlan()
         .then(function (response) {
           self.applySaveResponse(response);
-          self.setStatus(self.savedStatusText, true, "saved");
+          var notice = self.routeReturnSuggestion.updatedReturnNotice;
+          self.routeReturnSuggestion.updatedReturnNotice = "";
+          self.setStatus(notice ? self.savedStatusText + " " + notice : self.savedStatusText, true, "saved");
           self.isSaving = false;
           if (self.step === self.totalSteps) {
             self.loadPdfPreview();

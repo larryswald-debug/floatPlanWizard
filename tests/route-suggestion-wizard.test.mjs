@@ -124,6 +124,151 @@ test("an outstanding zero-delay preview does not block saving a captain-declared
   assert.equal(app.fp.FLOATPLAN.RETURN_TIME, "2027-01-01T15:00");
 });
 
+const declaredNoon = {RETURN_TIME: "2026-12-07 12:00:00", RETURN_TIME_UTC: "2026-12-07 17:00:00"};
+
+function reschedule(app, departure) {
+  app.fp.FLOATPLAN.DEPARTURE_TIME = departure;
+  app.handleDepartureTimingChanged("DEPARTURE_TIME");
+}
+
+for (const totalSteps of [6, 7]) {
+  test(totalSteps + "-step wizard waits for the revised ETA when departure equals the saved deadline", async () => {
+    let finish, saved, previews = 0;
+    const app = wizard({options: {totalSteps}, plan: declaredNoon,
+      suggest: () => new Promise(resolve => { finish = resolve; }),
+      save: payload => { saved = payload.FLOATPLAN; return payload; }});
+    app.memberProfile.hasName = true;
+    app.step = 2;
+    reschedule(app, "2026-12-07T12:00");
+    const next = app.nextStep();
+    await Promise.resolve();
+    assert.equal(app.step, 2);
+    finish(suggestion("2026-12-07 14:00:36", "2026-12-07T19:00:36Z"));
+    await next;
+    assert.equal(app.step, 3);
+    assert.match(app.statusMessage.message, /Declared return updated to .*2:00 PM EST/);
+    app.step = totalSteps - 1;
+    app.selectedRescueCenterId = 1;
+    app.loadPdfPreview = () => { previews++; };
+    await app.nextStep();
+    assert.equal(previews, 1);
+    assert.equal(saved.RETURN_TIME_UTC, "2026-12-07T19:00:36.000Z");
+    assert.equal(wizard({plan: saved}).buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, saved.RETURN_TIME_UTC);
+  });
+}
+
+test("a reschedule preserves a still-valid declared deadline to the second even when the revised ETA is later", async () => {
+  const app = wizard({plan: {RETURN_TIME: "2026-12-07 12:00:05", RETURN_TIME_UTC: "2026-12-07 17:00:05"},
+    suggest: async () => suggestion("2026-12-07 14:00:36", "2026-12-07T19:00:36Z")});
+  reschedule(app, "2026-12-07T12:00");
+  await app.$nextTick();
+  await app.routeReturnSuggestion.pending;
+  assert.equal(app.validateStep(2), true);
+  assert.match(app.suggestedReturnLabel, /2:00 PM EST/);
+  assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, "2026-12-07T17:00:05.000Z");
+  assert.equal(app.statusMessage, null);
+});
+
+test("an immediate save keeps the revised leg times and the still-valid deadline in the open wizard", async () => {
+  let finish, saved;
+  const app = wizard({plan: declaredNoon, suggest: () => new Promise(resolve => { finish = resolve; }),
+    save: payload => { saved = payload.FLOATPLAN; return payload; }});
+  reschedule(app, "2026-12-07T11:00");
+  const saving = app.saveCurrentPlan().then(response => app.applySaveResponse(response));
+  await app.$nextTick();
+  assert.equal(saved, undefined);
+  finish(suggestion("2026-12-07 13:00:36", "2026-12-07T18:00:36Z"));
+  await saving;
+  assert.equal(saved.RETURN_TIME_UTC, "2026-12-07T17:00:00.000Z");
+  assert.equal(app.scheduleByLeg[1].arrivalUtc, "2026-12-07T18:00:36Z");
+});
+
+test("an invalidated deadline is preserved on failed or unusable previews and can be retried from Step 2", async () => {
+  let answer, saves = 0;
+  const app = wizard({plan: declaredNoon, suggest: async () => {
+    if (!answer) throw Error("Preview unavailable");
+    return answer;
+  }, save: () => { saves++; }});
+  app.step = 2;
+  app.memberProfile.hasName = true;
+  reschedule(app, "2027-11-07T00:30");
+  for (const response of [null, {}, suggestion("2027-11-07 00:30:00", "2027-11-07T04:30:00Z")]) {
+    answer = response;
+    await app.nextStep();
+    assert.equal(app.step, 2);
+    assert.match(app.fieldErrors.DEPARTURE_TIME, /Check the route/);
+    assert.equal(app.fieldErrors.RETURN_TIME, undefined);
+    assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, "2026-12-07T17:00:00.000Z");
+    await app.submitPlan();
+    assert.equal(saves, 0);
+  }
+  answer = suggestion("2027-11-07 01:30:36", "2027-11-07T06:30:36Z");
+  await app.nextStep();
+  assert.equal(app.step, 3);
+  assert.match(app.statusMessage.message, /1:30 AM EST/);
+  assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, "2027-11-07T06:30:36.000Z");
+});
+
+test("only the latest reschedule can replace the deadline, and later edits preserve it while valid", async () => {
+  const replies = [];
+  const app = wizard({plan: declaredNoon, suggest: () => new Promise(resolve => replies.push(resolve))});
+  reschedule(app, "2026-12-08T08:00");
+  await app.$nextTick();
+  const first = app.routeReturnSuggestion.pending;
+  reschedule(app, "2026-12-09T08:00");
+  await app.$nextTick();
+  const second = app.routeReturnSuggestion.pending;
+  replies[1](suggestion("2026-12-09 10:00:36", "2026-12-09T15:00:36Z"));
+  await second;
+  replies[0](suggestion("2026-12-08 10:00:36", "2026-12-08T15:00:36Z"));
+  await first;
+  reschedule(app, "2026-12-09T09:00");
+  await app.$nextTick();
+  replies[2](suggestion("2026-12-09 11:00:36", "2026-12-09T16:00:36Z"));
+  await app.routeReturnSuggestion.pending;
+  assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, "2026-12-09T15:00:36.000Z");
+  assert.match(app.suggestedReturnLabel, /11:00 AM/);
+});
+
+test("an unlinked draft reports an invalidated deadline without a route estimate; active plans are excluded", async () => {
+  let calls = 0;
+  for (const status of ["DRAFT", "ACTIVE"]) {
+    const app = wizard({plan: {...declaredNoon, STATUS: status, ROUTE_INSTANCE_ID: status === "DRAFT" ? 0 : 10},
+      suggest: () => { calls++; }});
+    app.memberProfile.hasName = true;
+    app.step = 2;
+    reschedule(app, "2026-12-08T08:00");
+    await app.$nextTick();
+    assert.equal(app.needsRescheduledReturn, status === "DRAFT");
+    if (status === "DRAFT") {
+      await app.nextStep();
+      assert.equal(app.step, 2);
+      assert.match(app.fieldErrors.DEPARTURE_TIME, /choose a departure before the saved return/);
+    }
+    assert.equal(app.fp.FLOATPLAN.RETURN_TIME, "2026-12-07T12:00");
+  }
+  assert.equal(calls, 0);
+});
+
+test("opening an existing draft alone never replaces its deadline", async () => {
+  const app = wizard({plan: {...declaredNoon, DEPARTURE_TIME: "2026-12-08 08:00:00",
+    DEPARTURE_TIME_UTC: "2026-12-08 13:00:00"},
+    suggest: async () => suggestion("2026-12-08 10:00:36", "2026-12-08T15:00:36Z")});
+  await app.requestRouteReturnSuggestion();
+  assert.equal(app.needsRescheduledReturn, false);
+  assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, "2026-12-07T17:00:00.000Z");
+  assert.equal(app.statusMessage, null);
+});
+
+test("a failed preview reports an actionable error even when the saved deadline still works", async () => {
+  const app = wizard({plan: declaredNoon, suggest: async () => ({SUCCESS: false})});
+  reschedule(app, "2026-12-07T09:00");
+  await app.$nextTick();
+  await app.routeReturnSuggestion.pending;
+  assert.match(app.statusMessage.message, /Check the route and try again/);
+  assert.equal(app.buildSavePayload().FLOATPLAN.RETURN_TIME_UTC, "2026-12-07T17:00:00.000Z");
+});
+
 test("a native captain edit at the displayed minute takes precedence over an in-flight recalculation", async () => {
   let reply;
   const app = wizard({legs: 2, suggest: () => new Promise(resolve => { reply = resolve; })});
