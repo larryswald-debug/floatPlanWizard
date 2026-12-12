@@ -215,7 +215,7 @@ component extends="testbox.system.BaseSpec" output="false" {
         expect(payload.topCards.eta_utc).toBe("");
         expect(payload.topCards.eta).toBe("");
         expect(payload.map.next_stop_label).toBe("");
-        expect(findNoCase("qa6-001-final-arrival", followPageSource)).toBeGT(0);
+        expect(findNoCase("/assets/js/app/follow/follow.js", followPageSource)).toBeGT(0);
         expect(findNoCase('function isArrivedTrip(payload)', source)).toBeGT(0);
         expect(findNoCase('var nextStop = isArrived ? "—" : arrivedDestination', source)).toBeGT(0);
         expect(findNoCase('var etaUtc = isArrived ? "" :', source)).toBeGT(0);
