@@ -32,7 +32,7 @@ component output="false" {
     var eventOrder=" ORDER BY e.occurred_at_utc DESC,e.id DESC LIMIT 25";
     var tail=" ORDER BY occurred_at_utc DESC,id DESC";
     if (arguments.latestOnly) {
-      eventOrder="";
+      eventOrder=" AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.history_only')),'false') <> 'true'";
       tail=" ORDER BY CAST(REPLACE(REPLACE(captured,'T',' '),'Z','') AS DATETIME(6)) DESC,id DESC LIMIT 1";
     }
     return queryExecute("SELECT id,latitude,longitude,accuracy,captured,source_kind FROM (
@@ -56,7 +56,7 @@ component output="false" {
         JOIN floatplans f ON f.floatPlanId=e.floatplan_id AND f.route_instance_id=e.route_instance_id AND UPPER(TRIM(f.status))='ACTIVE'
         LEFT JOIN floatplan_companion_events m ON m.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.companion_event_id')) AS UNSIGNED)
           AND m.user_id=e.user_id AND m.floatplan_id=e.floatplan_id AND m.route_instance_id=e.route_instance_id
-          AND m.event_type='CHECKIN' AND m.process_status='PROCESSED'
+          AND m.event_type='CHECKIN' AND m.process_status IN ('PROCESSED','HISTORICAL')
         WHERE e.floatplan_id=:trip AND e.user_id=:owner AND e.route_instance_id=:route AND e.event_type='CHECKIN_RECEIVED'
           AND e.source='active_cruise_checkin' AND e.voided_at_utc IS NULL" & eventOrder & "
       ) q

@@ -567,7 +567,7 @@
       ? arrivedDestination
       : (authorityText(authorityCurrentLeg.fromName) || String(topCards.location_label || (map.current && map.current.label ? map.current.label : "") || "").trim());
     var checkinMeta = String(body.journey_checkin_meta || "").trim();
-    var cardCheckinMeta = checkinMeta.replace(/\s*Next update expected tomorrow morning\.\s*/i, "").trim();
+    var cardCheckinMeta = checkinMeta;
     var isAwaitingDeparture = isAwaitingDepartureState(body, topCards, timeline);
     var isScheduled = isScheduledTrip(payload);
     var activeLeg = findActiveTimelineLeg(
@@ -582,7 +582,7 @@
     var effectiveSpeed = safeNum(summary.effective_speed_kn);
     var currentStopValue = locationLabel || "—";
     var currentStopMeta = "—";
-    var isOvernightState = /overnight|secure for the night/i.test(checkinMeta);
+    var isOvernightState = authorityMonitoring.secureForNight === true;
     var activeLegDistanceNm = safeNum(activeLeg && activeLeg.dist_nm);
     var activeLegProgressPct = safeNum(authorityProgress.legProgressPercent);
     var pinnedMilesTodayNm = safeNum(authorityTiming.milesTodayNm);
@@ -646,7 +646,7 @@
       currentStopValue = locationLabel || "—";
       currentStopMeta = cardCheckinMeta || "—";
     }
-    if (!isScheduled && !isAwaitingDeparture && activeLegProgressPct !== null) {
+    if (!isScheduled && !isAwaitingDeparture && !isOvernightState && activeLegProgressPct !== null) {
       currentStopMeta = "Current leg " + formatProgressLabel(activeLegProgressPct) + " complete";
     }
     setHookText("stream-glance-checkin", currentStopValue);
@@ -1025,7 +1025,9 @@
     setHookText("journey-next-stop-value", isScheduled ? "Trip scheduled" : nextStop);
     setHookText("journey-next-stop-meta", isScheduled ? firstPlannedStopMeta(nextStop) : (isArrived ? "No future stop" : nextStopLocalEta));
     setHookText("journey-checkin-value", isScheduled ? "No check-ins yet" : (realCheckInLabel ? ("Checked in at " + realCheckInLabel) : "Checked in at --"));
-    setHookText("journey-checkin-meta", isScheduled ? "First check-in expected at scheduled departure." : (authorityText(authorityMonitoring.nextExpectedCheckinLocalLabel) ? ("Next expected: " + authorityText(authorityMonitoring.nextExpectedCheckinLocalLabel)) : body.journey_checkin_meta));
+    setHookText("journey-checkin-meta", isScheduled ? "First check-in expected at scheduled departure."
+      : (authorityMonitoring.secureForNight ? body.journey_checkin_meta
+        : (authorityText(authorityMonitoring.nextExpectedCheckinLocalLabel) ? ("Next expected: " + authorityText(authorityMonitoring.nextExpectedCheckinLocalLabel)) : body.journey_checkin_meta)));
 
     setHookText("card-status-title", voyageProgressStatus);
     setHookText("card-status-value", isScheduled ? "—" : (lastCheckinLabel || "—"));
@@ -1635,6 +1637,8 @@
       if (lastUpdate) {
         progressText += " | Updated " + lastUpdate;
       }
+      if (row.projected_departure_label) progressText += " | Departure " + row.projected_departure_label;
+      if (row.projected_arrival_label) progressText += " | ETA " + row.projected_arrival_label;
 
       return ''
         + '<div class="follow-timeline-legwrap" data-leg-order="' + String(order) + '">'

@@ -395,6 +395,94 @@ component extends="testbox.system.BaseSpec" output=false {
       });
     });
 
+    describe("Secure Vessel", function() {
+      it("keeps older and tied reports in history without clearing an overdue resume checkpoint", function() {
+        withFixture(function(f) {
+          var p={p=num(f.floatPlanId),r=num(f.routeInstanceId),u=num(f.ownerId)};
+          q("UPDATE floatplans SET activatedAt=UTC_TIMESTAMP()-INTERVAL 3 DAY WHERE floatplanId=:p",p);
+          q("UPDATE route_instances SET status='ACTIVE' WHERE id=:r",p);
+          q("UPDATE route_instance_leg_progress SET status='STARTED',leg_started_at=UTC_TIMESTAMP()-INTERVAL 2 DAY WHERE route_instance_id=:r AND leg_order=1",p);
+          q("UPDATE floatplan_monitoring SET is_monitoring_enabled=1,monitor_state='MISSED',secure_for_night=1,
+              secure_for_night_until=UTC_TIMESTAMP()-INTERVAL 2 HOUR,expected_checkin_at=UTC_TIMESTAMP()-INTERVAL 2 HOUR,
+              missed_at=UTC_TIMESTAMP()-INTERVAL 1 HOUR WHERE float_plan_id=:p",p);
+          var before=q("SELECT DATE_FORMAT(missed_at,'%Y-%m-%dT%H:%i:%s') barrier, expected_checkin_at,missed_at FROM floatplan_monitoring WHERE float_plan_id=:p",p);
+          var companion=new fpw.api.v1.CompanionCheckinService().init("fpw");
+          var reported=before.barrier[1] & ".051Z";
+          var data={floatPlanId=f.floatPlanId,mobileSubmissionId="qa-" & createUUID(),status="Assistance Needed",
+            offlineCreatedAtUtc=reported,location={latitude=41.25,longitude=-87.75,capturedAtUtc=reported}};
+          var first=companion.submitCheckin(f.ownerId,data);
+          expect(first.SUCCESS).toBeTrue(serializeJSON(first));
+          expect(first.historyOnly).toBeTrue();
+          var retry=companion.submitCheckin(f.ownerId,data);
+          expect(retry.duplicate).toBeTrue();
+          expect(retry.eventId).toBe(first.eventId);
+          data.mobileSubmissionId="qa-" & createUUID();
+          data.offlineCreatedAtUtc=before.barrier[1] & "Z";
+          expect(companion.submitCheckin(f.ownerId,data).historyOnly).toBeTrue();
+          data.mobileSubmissionId="qa-" & createUUID();
+          structDelete(data,"offlineCreatedAtUtc");
+          expect(companion.submitCheckin(f.ownerId,data).historyOnly).toBeTrue();
+          var after=q("SELECT monitor_state,secure_for_night,expected_checkin_at,missed_at FROM floatplan_monitoring WHERE float_plan_id=:p",p);
+          expect(after.monitor_state[1]).toBe("MISSED");
+          expect(after.expected_checkin_at[1]).toBe(before.expected_checkin_at[1]);
+          expect(after.missed_at[1]).toBe(before.missed_at[1]);
+          expect(val(after.secure_for_night[1])).toBe(1);
+          expect(q("SELECT id FROM floatplan_monitor_events WHERE float_plan_id=:p",p).recordCount).toBe(0);
+          expect(q("SELECT id FROM floatplan_activity_segments WHERE floatplan_id=:p",p).recordCount).toBe(0);
+          var records=q("SELECT id,leg_order,canonical_status,latitude,longitude FROM floatplan_companion_events
+             WHERE floatplan_id=:p AND process_status='HISTORICAL' ORDER BY id",p);
+          expect(records.recordCount).toBe(3);
+          expect(records.canonical_status[1]).toBe("Assistance Needed");
+          expect(records.latitude[1]).toBe(41.25);
+          expect(records.longitude[1]).toBe(-87.75);
+          var event=q("SELECT payload_json FROM floatplan_events WHERE floatplan_id=:p ORDER BY id LIMIT 1",p);
+          var detail=deserializeJSON(event.payload_json[1]);
+          expect(detail.reported_at_utc).toBe(reported);
+          expect(detail.gps_captured_at_utc).toBe(reported);
+          expect(detail.web_receipt.notification).toBe("NONE");
+          data.mobileSubmissionId="qa-" & createUUID();
+          data.status="Secure for the Night";
+          data.offlineCreatedAtUtc=createObject("java","java.time.Instant").now().toString();
+          var newReport=companion.submitCheckin(f.ownerId,data);
+          expect(newReport.SUCCESS).toBeTrue(serializeJSON(newReport));
+          expect(newReport.historyOnly ?: false).toBeFalse();
+          expect(q("SELECT expected_checkin_at FROM floatplan_monitoring WHERE float_plan_id=:p",p).expected_checkin_at[1]).toBe(before.expected_checkin_at[1]);
+        },false,true);
+      });
+
+      it("uses the selected resume instant for grace and escalation without starting the pending leg or moving final arrival",function() {
+        withFixture(function(f) {
+          var p={p=num(f.floatPlanId),r=num(f.routeInstanceId),u=num(f.ownerId)};
+          q("UPDATE route_instances SET status='ACTIVE' WHERE id=:r",p);
+          q("UPDATE route_instance_leg_progress SET status='COMPLETED',leg_started_at=UTC_TIMESTAMP()-INTERVAL 2 DAY,
+               completed_at=UTC_TIMESTAMP()-INTERVAL 1 DAY WHERE route_instance_id=:r AND leg_order=1",p);
+          q("UPDATE floatplan_monitoring SET is_monitoring_enabled=1,monitor_state='ACTIVE' WHERE float_plan_id=:p",p);
+          var monitor=new fpw.api.v1.monitor().init("fpw");
+          var due=q("SELECT DATE_FORMAT(UTC_TIMESTAMP()+INTERVAL 2 DAY,'%Y-%m-%d %H:%i:%s') stamp,returnTimeUTC FROM floatplans WHERE floatplanId=:p",p);
+          var secured=monitor.recordMonitoringCheckin(f.floatPlanId,"SECURE_FOR_NIGHT",{expectedResumeUtc=due.stamp[1]});
+          expect(secured.SUCCESS).toBeTrue();
+          var preferenceRefresh=monitor.refreshSecureForNightCheckpoint(f.floatPlanId);
+          expect(preferenceRefresh.UPDATED).toBeFalse();
+          expect(preferenceRefresh.SECURE_FOR_NIGHT_UNTIL).toBe(due.stamp[1]);
+          expect(monitor.evaluateMonitoringCycle(f.floatPlanId).SUCCESS).toBeTrue();
+          var row=q("SELECT TIMESTAMPDIFF(MINUTE,expected_checkin_at,grace_expires_at) gap,grace_window_minutes,monitor_state FROM floatplan_monitoring WHERE float_plan_id=:p",p);
+          expect(row.gap[1]).toBe(row.grace_window_minutes[1]);
+          expect(row.monitor_state[1]).toBe("ACTIVE");
+          // Advance only this disposable fixture across the existing evaluator thresholds.
+          q("UPDATE floatplan_monitoring SET expected_checkin_at=UTC_TIMESTAMP()-INTERVAL 1 MINUTE,secure_for_night_until=UTC_TIMESTAMP()-INTERVAL 1 MINUTE,
+             grace_expires_at=UTC_TIMESTAMP()+INTERVAL 59 MINUTE WHERE float_plan_id=:p",p);
+          expect(monitor.evaluateMonitoringCycle(f.floatPlanId).MONITOR_STATE).toBe("LATE");
+          q("UPDATE floatplan_monitoring SET expected_checkin_at=UTC_TIMESTAMP()-INTERVAL 65 MINUTE,
+             secure_for_night_until=UTC_TIMESTAMP()-INTERVAL 65 MINUTE,grace_expires_at=UTC_TIMESTAMP()-INTERVAL 5 MINUTE WHERE float_plan_id=:p",p);
+          expect(monitor.evaluateMonitoringCycle(f.floatPlanId).MONITOR_STATE).toBe("MISSED");
+          q("UPDATE floatplan_monitoring SET missed_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL (escalation_delay_minutes+1) MINUTE) WHERE float_plan_id=:p",p);
+          expect(monitor.evaluateMonitoringCycle(f.floatPlanId).MONITOR_STATE).toBe("ESCALATED");
+          expect(q("SELECT status FROM route_instance_leg_progress WHERE route_instance_id=:r AND leg_order=2",p).status[1]).toBe("NOT_STARTED");
+          expect(q("SELECT returnTimeUTC FROM floatplans WHERE floatplanId=:p",p).returnTimeUTC[1]).toBe(due.returnTimeUTC[1]);
+        },false,true);
+      });
+    });
+
     describe("Active Cruise planned waypoint departures", function() {
       it("counts down filed sailing and lock time once and preserves downstream departures after a late start", function() {
         withFixture(function(f) {
@@ -479,6 +567,30 @@ component extends="testbox.system.BaseSpec" output=false {
             projection=svc.getProjection(f.floatPlanId,asOf);
             expect(projection.etaProjection.etaUtc).toBe("2026-12-12T02:28:24Z");
           }
+
+          // Resume the filed pace. 35.4 / 10.56 hours + 70 lock minutes - 3.5 underway hours = 3,668 seconds.
+          structDelete(inputs,"active_trip_floatplan_id");
+          structDelete(inputs,"active_trip_pace");
+          structDelete(inputs,"active_trip_updated_at_utc");
+          p.inputs=txt(serializeJSON(inputs));
+          q("UPDATE route_instances SET routegen_inputs_json=:inputs WHERE id=:r",p);
+          var writer=new fpw.api.v1.TripActivityWriterService().init("fpw");
+          expect(writer.recordActiveCruiseCheckin(floatPlanId=f.floatPlanId,userId=f.ownerId,status="SECURE_FOR_NIGHT",
+            occurredAtUtc="2026-12-11 23:06:08",payload={expected_resume_at_utc="2026-12-12 15:00:00"}).SUCCESS).toBeTrue();
+          for (asOf in ["2026-12-12T02:00:00Z","2026-12-12T15:10:00Z"]) {
+            var secured=svc.getProjection(f.floatPlanId,asOf);
+            expect(secured.etaProjection.paused).toBeTrue();
+            expect(secured.etaProjection.remainingDurationSeconds).toBe(3668);
+            expect(secured.etaProjection.etaUtc).toBe("2026-12-12T16:01:08Z");
+            expect(secured.currentLeg.status).toBe("STARTED");
+          }
+          expect(writer.recordActiveCruiseCheckin(floatPlanId=f.floatPlanId,userId=f.ownerId,status="ON_TRACK",
+            occurredAtUtc="2026-12-12 15:15:00").SUCCESS).toBeTrue();
+          var resumed=svc.getProjectionForStream(f.streamId,"2026-12-12T15:35:00Z");
+          expect(resumed.etaProjection.paused).toBeFalse();
+          expect(resumed.etaProjection.remainingDurationSeconds).toBe(2468);
+          expect(resumed.etaProjection.etaUtc).toBe("2026-12-12T16:16:08Z");
+          expect(resumed.routeTimeline.legs[2].status).toBe("NOT_STARTED");
         },false,true);
       });
       it("absorbs early and late starts against each original departure without starting the next leg", function() {

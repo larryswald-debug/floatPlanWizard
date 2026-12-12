@@ -435,11 +435,9 @@
                 rowBeforeTransition = duplicate(monitoringRow);
                 activeState = uCase(trim(toString(rowBeforeTransition.monitor_state)));
 
-                appendMonitorEvent(monitoringRow.id, monitoringRow.float_plan_id, monitoringRow.user_id, "CHECKIN_RECEIVED", {
-                    actorType = "captain",
-                    eventAt = nowTs,
-                    checkinStatus = statusVal
-                });
+                var checkinMeta = {actorType="captain", eventAt=nowTs, checkinStatus=statusVal};
+                if (len(arguments.options.reportedAtUtc ?: "")) checkinMeta["reported_at_utc"] = arguments.options.reportedAtUtc;
+                appendMonitorEvent(monitoringRow.id, monitoringRow.float_plan_id, monitoringRow.user_id, "CHECKIN_RECEIVED", checkinMeta);
 
                 if (listFindNoCase("MISSED,ESCALATED", monitoringRow.monitor_state)) {
                     transitionResult = transitionMonitorState(monitoringRow.id, activeState, "RESOLVED", {
@@ -464,7 +462,10 @@
                 }
 
                 if (statusVal EQ "SECURE_FOR_NIGHT") {
-                    secureUntil = computeSecureForNightUntil(rowBeforeTransition, arguments.options);
+                    secureUntil = secureVesselDefaultUtc(rowBeforeTransition, arguments.options);
+                    // A minute-only form can confirm a filed checkpoint that also contains seconds.
+                    if (len(arguments.options.expectedResumeUtc ?: "") AND left(arguments.options.expectedResumeUtc,16) NEQ left(secureUntil,16))
+                        secureUntil = arguments.options.expectedResumeUtc;
                     if (!isUtcSqlTimestamp(secureUntil)) {
                         throw(message = "Unable to compute the secure-for-night checkpoint.", detail = "Expected monitoring checkpoint calculation failed.");
                     }
@@ -1273,6 +1274,7 @@
                     fm.last_checkin_status,
                     fm.secure_for_night,
                     fm.secure_for_night_until,
+                    DATE_FORMAT(fm.secure_for_night_until, '%Y-%m-%d %H:%i:%s') AS secure_until_raw,
                     fm.escalation_delay_minutes,
                     fm.grace_window_minutes,
                     fm.next_monitor_eval_at,
@@ -1312,6 +1314,7 @@
             result.checkpoint_kind = isNull(qRow.checkpoint_kind[1]) ? "" : qRow.checkpoint_kind[1];
             result.expected_checkin_at = isNull(qRow.expected_checkin_at[1]) ? "" : qRow.expected_checkin_at[1];
             result.expected_checkin_utc_raw = qRow.expected_checkin_utc_raw[1] ?: "";
+            result.secure_until_raw = qRow.secure_until_raw[1] ?: "";
             result.grace_expires_at = isNull(qRow.grace_expires_at[1]) ? "" : qRow.grace_expires_at[1];
             result.missed_at = isNull(qRow.missed_at[1]) ? "" : qRow.missed_at[1];
             result.escalated_at = isNull(qRow.escalated_at[1]) ? "" : qRow.escalated_at[1];
@@ -1522,6 +1525,60 @@
             return dateAdd("n", arguments.graceWindowMinutes, arguments.expectedCheckinAt);
         </cfscript>
     </cffunction>
+
+    <cfscript>
+        public string function secureVesselResumeUtc(required string localMinute, required string timezone) {
+            if (!reFind("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$", arguments.localMinute)) return "";
+            var wall = replace(arguments.localMinute, "T", " ") & ":00";
+            var instant = convertLocalToUtc(wall, arguments.timezone);
+            if (!isDate(instant)) return "";
+            var stamp = normalizeMonitorTimestamp(instant);
+            return compare(stamp, getCurrentUtcSqlTimestamp()) GT 0 ? stamp : "";
+        }
+
+        public string function getSecureVesselDefaultLocal(required numeric floatPlanId) {
+            var row = getMonitoringRowByFloatPlanId(arguments.floatPlanId);
+            if (!row.SUCCESS) return "";
+            var stamp = secureVesselDefaultUtc(row, {});
+            if (!len(stamp)) return "";
+            var localStamp = formatUtcWallTimeForMonitorZone(parseMonitorDateTime(stamp), getActiveRouteTimeZoneId(row));
+            return replace(left(localStamp, 16), " ", "T");
+        }
+
+        private string function secureVesselDefaultUtc(required struct row, required struct options) {
+            if (arguments.row.secure_for_night AND len(arguments.row.secure_until_raw)) return arguments.row.secure_until_raw;
+            // Only the stay at the completed intermediate leg applies while its successor is unstarted.
+            var stop = queryExecute("SELECT fp.planned_leg_delays_json, ri.generated_route_id, leg.leg_order, leg.start_name, leg.end_name
+                FROM floatplans fp JOIN route_instances ri ON ri.id=fp.route_instance_id AND ri.user_id=fp.userId
+                JOIN route_instance_legs leg ON leg.route_instance_id=ri.id
+                JOIN route_instance_leg_progress p ON p.route_instance_id=ri.id AND p.user_id=fp.userId AND p.leg_order=leg.leg_order
+                WHERE fp.floatplanId=:plan AND fp.userId=:owner AND fp.planned_leg_delays_json IS NOT NULL
+                  AND p.completed_at IS NOT NULL AND EXISTS (SELECT 1 FROM route_instance_legs n
+                     WHERE n.route_instance_id=ri.id AND n.leg_order>leg.leg_order)
+                  AND NOT EXISTS (SELECT 1 FROM route_instance_leg_progress n WHERE n.route_instance_id=ri.id AND n.user_id=fp.userId
+                     AND n.leg_order>leg.leg_order AND (n.leg_started_at IS NOT NULL OR n.completed_at IS NOT NULL))
+                ORDER BY leg.leg_order DESC LIMIT 1",
+                {plan=arguments.row.float_plan_id,owner=arguments.row.user_id},{datasource=variables.datasource});
+            if (stop.recordCount AND isJSON(stop.planned_leg_delays_json[1])) {
+                var stays = deserializeJSON(stop.planned_leg_delays_json[1]);
+                for (var stay in stays) {
+                    if (val(stay.legOrder ?: 0) NEQ stop.leg_order[1] OR val(stay.minutes ?: 0) LTE 0
+                        OR compare(trim(stay.startName ?: ""),trim(stop.start_name[1])) OR compare(trim(stay.endName ?: ""),trim(stop.end_name[1]))) continue;
+                    var timing = {routeInstanceId=arguments.row.route_instance_id, timezone=getActiveRouteTimeZoneId(arguments.row),
+                        departureUtc=replace(arguments.row.departure_time_utc_raw," ","T") & "Z", delays=stays};
+                    var timeline = createObject("component", "RouteTimelineService").init(variables.datasource);
+                    var anchors = timeline.plannedStayDepartures(arguments.row.user_id, val(stop.generated_route_id[1]), timing);
+                    var anchor = anchors[toString(stop.leg_order[1])] ?: "";
+                    if (len(anchor)) {
+                        var stamp = left(replace(anchor,"T"," "),19);
+                        if (compare(stamp,getCurrentUtcSqlTimestamp()) GT 0) return stamp;
+                    }
+                    break;
+                }
+            }
+            return computeSecureForNightUntil(arguments.row,arguments.options);
+        }
+    </cfscript>
 
     <cffunction name="computeSecureForNightUntil" access="private" returntype="any" output="false">
         <cfargument name="monitoringRow" type="struct" required="true">
@@ -2228,94 +2285,15 @@
         <cfargument name="floatPlanId" type="numeric" required="true">
         <cfargument name="options" type="struct" required="false" default="#structNew()#">
         <cfscript>
-            var result = { SUCCESS = false, UPDATED = false };
-            var monitoringRow = {};
-            var nowTs = structKeyExists(arguments.options, "baseAt") AND isDate(arguments.options.baseAt) ? arguments.options.baseAt : getCurrentUtcTimestamp();
-            var secureUntil = "";
-            var graceExpiresAt = "";
-
-            if (arguments.floatPlanId LTE 0) {
-                result.ERROR = "INVALID_ID";
-                result.MESSAGE = "Float plan id is required.";
-                return result;
+            if (arguments.floatPlanId LTE 0) return {SUCCESS=false,UPDATED=false,ERROR="INVALID_ID",MESSAGE="Float plan id is required."};
+            // A Daily Start preference change may observe the checkpoint. Only a captain's check-in may replace it.
+            var row = getMonitoringRowByFloatPlanId(arguments.floatPlanId);
+            var result = {SUCCESS=true,UPDATED=false};
+            if (row.SUCCESS AND row.secure_for_night) {
+                result.FLOAT_PLAN_ID = row.float_plan_id;
+                result.EXPECTED_CHECKIN_AT = row.expected_checkin_utc_raw;
+                result.SECURE_FOR_NIGHT_UNTIL = row.secure_until_raw;
             }
-
-            monitoringRow = getMonitoringRowByFloatPlanId(arguments.floatPlanId);
-            if (!monitoringRow.SUCCESS) {
-                result.SUCCESS = true;
-                result.UPDATED = false;
-                result.MESSAGE = "No monitoring row exists for this float plan.";
-                return result;
-            }
-
-            if (!booleanValue(structKeyExists(monitoringRow, "secure_for_night") ? monitoringRow.secure_for_night : 0)) {
-                result.SUCCESS = true;
-                result.UPDATED = false;
-                result.MESSAGE = "Monitoring row is not currently secure for the night.";
-                return result;
-            }
-
-            transaction {
-                monitoringRow = lockMonitoringRowByFloatPlanId(arguments.floatPlanId);
-                if (!monitoringRow.SUCCESS) {
-                    result.SUCCESS = true;
-                    result.UPDATED = false;
-                    result.MESSAGE = "No monitoring row exists for this float plan.";
-                    return result;
-                }
-                if (!booleanValue(monitoringRow.is_monitoring_enabled) OR uCase(trim(toString(monitoringRow.monitor_state))) EQ "CLOSED") {
-                    result.SUCCESS = true;
-                    result.UPDATED = false;
-                    result.MESSAGE = "Monitoring is not active for this float plan.";
-                    return result;
-                }
-                if (!booleanValue(structKeyExists(monitoringRow, "secure_for_night") ? monitoringRow.secure_for_night : 0)) {
-                    result.SUCCESS = true;
-                    result.UPDATED = false;
-                    result.MESSAGE = "Monitoring row is not currently secure for the night.";
-                    return result;
-                }
-
-                secureUntil = computeSecureForNightUntil(monitoringRow, {
-                    baseAt = nowTs,
-                    allowSameDayFuture = true
-                });
-                if (!isUtcSqlTimestamp(secureUntil)) {
-                    result.ERROR = "EXPECTED_CHECKIN_UNAVAILABLE";
-                    result.MESSAGE = "Unable to compute the updated secure-for-night resume time.";
-                    return result;
-                }
-                graceExpiresAt = addMinutesToUtcSql(secureUntil, monitoringRow.grace_window_minutes);
-                if (!isUtcSqlTimestamp(graceExpiresAt)) {
-                    result.ERROR = "GRACE_WINDOW_UNAVAILABLE";
-                    result.MESSAGE = "Unable to compute the updated secure-for-night grace window.";
-                    return result;
-                }
-
-                queryExecute(
-                    "UPDATE floatplan_monitoring
-                     SET expected_checkin_at = :expectedCheckinAt,
-                         grace_expires_at = :graceExpiresAt,
-                         checkpoint_kind = 'DAILY_START',
-                         secure_for_night_until = :secureForNightUntil,
-                         next_monitor_eval_at = :nextMonitorEvalAt
-                     WHERE id = :monitoringId",
-                    {
-                        expectedCheckinAt = { value = secureUntil, cfsqltype = "cf_sql_varchar" },
-                        graceExpiresAt = { value = graceExpiresAt, cfsqltype = "cf_sql_varchar" },
-                        secureForNightUntil = { value = secureUntil, cfsqltype = "cf_sql_varchar" },
-                        nextMonitorEvalAt = { value = secureUntil, cfsqltype = "cf_sql_varchar" },
-                        monitoringId = { value = monitoringRow.id, cfsqltype = "cf_sql_integer" }
-                    },
-                    { datasource = variables.datasource }
-                );
-            }
-
-            result.SUCCESS = true;
-            result.UPDATED = true;
-            result.FLOAT_PLAN_ID = monitoringRow.float_plan_id;
-            result.EXPECTED_CHECKIN_AT = secureUntil;
-            result.SECURE_FOR_NIGHT_UNTIL = secureUntil;
             return result;
         </cfscript>
     </cffunction>

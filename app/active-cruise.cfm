@@ -3029,6 +3029,19 @@
       display: grid;
       gap: 6px;
     }
+    .ac-secure-dialog {
+      width: min(26rem, 92vw);
+      box-sizing: border-box;
+      border: 1px solid var(--border, #405563);
+      border-radius: 12px;
+      padding: 1.25rem;
+      color: inherit;
+      background: var(--surface);
+    }
+    .ac-secure-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+    .ac-secure-dialog form { display: grid; gap: .8rem; }
+    .ac-secure-dialog label { display: grid; gap: .25rem; }
+    .ac-secure-dialog .ac-secure-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
     .ac-command-btn {
       width: 100%;
       min-height: 48px;
@@ -4354,7 +4367,7 @@
                             <cfelseif compareNoCase(checkStatusText, "Secure for the Night") EQ 0>
                               <cfset checkStatusClass = "secure">
                               <cfset checkIcon = "&##9790;">
-                              <cfset checkDisplayText = "Secure Night">
+                              <cfset checkDisplayText = "Secure Vessel">
                             </cfif>
                             <div class="ac-status-cell">
                               <button type="button" class="ac-command-btn ac-status-btn ac-status-#encodeForHTMLAttribute(checkStatusClass)#" data-ac-v2-action="checkin" data-endpoint="#encodeForHTMLAttribute(fpwV2Text(fpwV2Get(checkAction, "endpoint"), ""))#" data-payload="#encodeForHTMLAttribute(fpwV2Json(checkPayload))#" data-confirmation-required="#encodeForHTMLAttribute(toString(fpwV2Get(statusOption, "confirmationRequired", false)))#" data-confirmation-message="#encodeForHTMLAttribute(fpwV2Text(fpwV2Get(statusOption, "confirmationMessage"), ""))#"<cfif !checkEnabled> disabled aria-disabled="true"</cfif>><span class="ac-command-icon" aria-hidden="true">#checkIcon#</span><span>#encodeForHTML(checkDisplayText)#</span></button>
@@ -4382,6 +4395,20 @@
                     </div>
                   </div>
 
+                  <dialog id="fpwSecureVesselDialog" class="ac-secure-dialog" aria-labelledby="fpwSecureVesselTitle"
+                    data-default="#encodeForHTMLAttribute(fpwV2Text(fpwV2Get(activeCruiseV2Model.checkIn, "secureResumeDefaultLocal"), ""))#"
+                    data-zone="#encodeForHTMLAttribute(activeCruiseV2TripTimezone)#">
+                    <form method="dialog">
+                      <h3 id="fpwSecureVesselTitle">Secure Vessel</h3>
+                      <label>Expected resume date<input type="date" name="resumeDate" required autofocus></label>
+                      <label>Expected resume time (#encodeForHTML(activeCruiseV2TripTimezone)#)<input type="time" name="resumeTime" required></label>
+                      <p data-resume-summary aria-live="polite"></p>
+                      <div class="ac-secure-buttons">
+                        <button type="submit" value="confirm" class="ac-command-btn">Confirm Secure Vessel</button>
+                        <button type="submit" value="cancel" formnovalidate class="ac-command-btn">Cancel</button>
+                      </div>
+                    </form>
+                  </dialog>
                   <div class="ac-command-section ac-route-actions-compact" aria-label="Route and float plan actions">
                     <div class="ac-section-label">Route Actions</div>
                     <cfset routeActions = [
@@ -4425,9 +4452,9 @@
                     <p><cfif activeCruiseV2PreviewRequested>Captain updates will appear here once the trip begins.<cfelse>Captain confirmed status</cfif></p>
                   </article>
                   <article class="ac-monitor-tile">
-                    <div class="ac-section-label">Secure for Night</div>
+                    <div class="ac-section-label">Vessel secured</div>
                     <strong class="ac-monitor-value" data-fpw-field="monitor.secureForNight"><cfif activeCruiseV2PreviewRequested>Not started<cfelseif fpwV2Get(activeCruiseV2Model.monitoring, "secureForNight", false) EQ true>YES<cfelse>NO</cfif></strong>
-                    <p>#encodeForHTML(fpwV2TripDateTimeLabel(fpwV2Get(activeCruiseV2Model.monitoring, "secureForNightUntilUtc"), activeCruiseV2TripTimezone, "Secure-until unavailable"))#</p>
+                    <p>#encodeForHTML(fpwV2TripDateTimeLabel(fpwV2Get(activeCruiseV2Model.monitoring, "secureForNightUntilUtc"), activeCruiseV2TripTimezone, "No expected resume time"))#</p>
                   </article>
                   <article class="ac-monitor-tile">
                     <div class="ac-section-label">Next Expected Check-In</div>
@@ -7037,7 +7064,31 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
     completed: (message, payload) => completeAction(message, payload, panel.querySelectorAll('[data-ac-v2-action]'), 'checkin')
   });
 
-  panel.addEventListener('click', function(event) {
+  const secureDialog = panel.querySelector('#fpwSecureVesselDialog');
+  function chooseResume() {
+    const form = secureDialog.querySelector('form');
+    const date = form.elements.resumeDate;
+    const time = form.elements.resumeTime;
+    const [day, clock] = secureDialog.dataset.default.split('T');
+    date.value = day || '';
+    time.value = clock || '';
+    function updateSummary() {
+      form.querySelector('[data-resume-summary]').textContent = date.value && time.value
+        ? 'Next expected check-in: ' + date.value + ' at ' + time.value + ' (' + secureDialog.dataset.zone + ').'
+        : 'Choose a resume date and time for the next expected check-in.';
+    }
+    form.oninput = updateSummary;
+    updateSummary();
+    secureDialog.returnValue = '';
+    return new Promise(function(resolve) {
+      secureDialog.addEventListener('close', function() {
+        resolve(secureDialog.returnValue === 'confirm' ? date.value + 'T' + time.value : '');
+      }, {once:true});
+      secureDialog.showModal();
+    });
+  }
+
+  panel.addEventListener('click', async function(event) {
     const button = event.target.closest('[data-ac-v2-action]');
     if (!button || button.disabled) {
       return;
@@ -7061,7 +7112,12 @@ window.FPWActiveCruiseV2.bindActionPanel = function() {
       }
     }
 
-    if (actionConfirmationRequired(button)) {
+    if (actionName === 'checkin' && payload.status === 'Secure for the Night') {
+      if (secureDialog.open) return;
+      const resume = await chooseResume();
+      if (!resume) return;
+      payload.expectedResumeLocal = resume;
+    } else if (actionConfirmationRequired(button)) {
       const confirmationMessage = button.getAttribute('data-confirmation-message') || 'Confirm this action?';
       if (!window.confirm(confirmationMessage || 'Confirm this action?')) {
         return;

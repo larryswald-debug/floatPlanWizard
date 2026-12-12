@@ -111,6 +111,9 @@
 
         gpsHistory = loadGpsHistory(arguments.userId, context.floatPlanId, timezone, 20);
         latestGps = findLatestGpsHistoryLocation(gpsHistory);
+        if (!structCount(latestGps) AND arrayLen(gpsHistory) EQ 20) {
+          latestGps = findLatestGpsHistoryLocation(loadGpsHistory(arguments.userId, context.floatPlanId, timezone, 20, true));
+        }
         dto.lastCheckinLocation = buildLastCheckinLocation(latestGps, timezone, nowUtc);
         if (
           dto.lastCheckinLocation.hasLocation
@@ -364,6 +367,7 @@
     <cfargument name="floatPlanId" type="numeric" required="true">
     <cfargument name="timezone" type="string" required="true">
     <cfargument name="limit" type="numeric" required="false" default="20">
+    <cfargument name="operationalOnly" type="boolean" required="false" default="false">
     <cfscript>
       var limitRows = min(max(val(arguments.limit), 1), 20);
       var canonicalScanLimit = limitRows * 2;
@@ -382,11 +386,20 @@
           CAST(location_captured_at_utc AS CHAR) AS location_captured_at_utc,
           CAST(received_at_utc AS CHAR) AS received_at_utc,
           process_status,
-          CAST(created_utc AS CHAR) AS created_utc
+          CAST(created_utc AS CHAR) AS created_utc,
+          CASE WHEN process_status='HISTORICAL' THEN (
+            SELECT JSON_OBJECT('id',e.id,'reportedAt',JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.reported_at_utc')),
+                'capturedAt',JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.gps_captured_at_utc')))
+            FROM floatplan_events e
+            WHERE e.idempotency_key=CONCAT('fpw:mobile:',SHA2(CONCAT(:userId,'|',LOWER(floatplan_companion_events.mobile_submission_id)),256))
+              AND e.user_id=:userId AND e.floatplan_id=:floatPlanId AND e.voided_at_utc IS NULL
+              AND JSON_UNQUOTE(JSON_EXTRACT(e.payload_json,'$.companion_event_id'))=CAST(floatplan_companion_events.id AS CHAR)
+          ) END AS historical_receipt
         FROM floatplan_companion_events
         WHERE user_id = :userId
           AND floatplan_id = :floatPlanId
           AND event_type = 'CHECKIN'
+          " & (arguments.operationalOnly ? "AND process_status <> 'HISTORICAL' AND latitude IS NOT NULL AND longitude IS NOT NULL" : "") & "
         ORDER BY COALESCE(floatplan_companion_events.received_at_utc, floatplan_companion_events.created_utc, floatplan_companion_events.location_captured_at_utc) DESC, id DESC
         LIMIT :limitRows
       ", {
@@ -402,6 +415,7 @@
           AND event_type = 'CHECKIN_RECEIVED'
           AND source = 'active_cruise_checkin'
           AND voided_at_utc IS NULL
+          " & (arguments.operationalOnly ? "AND JSON_EXTRACT(payload_json,'$.history_only') IS NULL" : "") & "
         ORDER BY floatplan_events.occurred_at_utc DESC, id DESC
         LIMIT :limitRows
       ", {
@@ -432,7 +446,12 @@
       }
       for (i = 1; i LTE qHistory.recordCount; i++) {
         var eventKey = toString(qHistory.id[i]);
-        var linked = structKeyExists(mobileEvents,eventKey) ? mobileEvents[eventKey] : {id=0,reportedAt="",capturedAt=""};
+        var linked = {id=0,reportedAt="",capturedAt=""};
+        if (structKeyExists(mobileEvents,eventKey)) linked = mobileEvents[eventKey];
+        else if (isJSON(qHistory.historical_receipt[i] ?: "")) {
+          var receipt = deserializeJSON(qHistory.historical_receipt[i]);
+          linked = {id=receipt.id,reportedAt=receipt.reportedAt ?: "",capturedAt=receipt.capturedAt ?: ""};
+        }
         hasGps = isNumericValue(qHistory.latitude[i]) AND isNumericValue(qHistory.longitude[i]);
         checkinAt = firstDate(qHistory.received_at_utc[i], qHistory.created_utc[i], qHistory.location_captured_at_utc[i]);
         if (len(linked.reportedAt)) checkinAt = parseStoredUtcDate(linked.reportedAt);
@@ -505,7 +524,7 @@
           "companionEventId" = 0,
           "canonicalEventId" = safeNumber(qCanonical.id[i]),
           "mobileSubmissionId" = "",
-          "processedStatus" = "RECORDED",
+          "processedStatus" = ((payload.history_only ?: false) ? "HISTORICAL" : "RECORDED"),
           "gpsQualityLabel" = (structKeyExists(location, "accuracyMeters") ? buildAccuracyQualityLabel(location.accuracyMeters) : "Unknown"),
           "notePreview" = "",
           "rowTone" = buildRowTone(statusCode, hasGps)
@@ -540,6 +559,7 @@
           isStruct(arguments.gpsHistory[i])
           AND structKeyExists(arguments.gpsHistory[i], "hasGps")
           AND arguments.gpsHistory[i].hasGps
+          AND (arguments.gpsHistory[i].processedStatus ?: "") NEQ "HISTORICAL"
         ) {
           return arguments.gpsHistory[i];
         }

@@ -7160,7 +7160,7 @@
                 return web.reconcile(arguments.userId,val(b.floatPlanId),"fpw:web-checkin:" & lCase(b.webSubmissionId));
             }
             for (var key in b) {
-                if (!listFindNoCase("webSubmissionId,floatPlanId,status,note,checkinContext,location,offlineCreatedAtUtc,csrfToken",key) ||
+                if (!listFindNoCase("webSubmissionId,floatPlanId,status,note,checkinContext,location,offlineCreatedAtUtc,expectedResumeLocal,csrfToken",key) ||
                     (key!="location" && !isSimpleValue(b[key]))) return web.denied("INVALID_WEB_CHECKIN",400);
             }
             if (!structKeyExists(b,"floatPlanId") || !reFind("^[1-9][0-9]{0,9}$",toString(b.floatPlanId)) || val(b.floatPlanId)>2147483647 ||
@@ -7168,6 +7168,10 @@
             var trip=val(b.floatPlanId);
             var submission="fpw:web-checkin:" & lCase(b.webSubmissionId);
             var submitted={submissionKey=submission};
+            if (structKeyExists(b,"expectedResumeLocal")) {
+                if (b.status != "Secure for the Night") return web.denied("INVALID_WEB_CHECKIN",400);
+                submitted.expectedResumeLocal = b.expectedResumeLocal;
+            }
             if (structKeyExists(b,"offlineCreatedAtUtc")) {
                 var reported=parseActiveCruiseUtcDate(b.offlineCreatedAtUtc);
                 if (!reported.SUCCESS) return web.denied("INVALID_WEB_CHECKIN",400);
@@ -7206,7 +7210,7 @@
                             throw(type="FPW.CanonicalWebCheckinRequired",message="Missing canonical check-in.");
                         var eventId=response.canonicalCheckinId;
                         structDelete(response,"canonicalCheckinId");
-                        needsMail=b.status=="Assistance Needed";
+                        needsMail=b.status=="Assistance Needed" AND !(response.historyOnly ?: false);
                         web.saveReceipt(eventId,{"digest"=fingerprint,"notification"=needsMail ? "PENDING" : "NONE","result"=response});
                     }
                 }
@@ -7411,21 +7415,41 @@
                 return result;
             }
 
+            if (stableWeb) {
+                canonicalActivityService = createObject("component", resolveApiV1ComponentPath("TripActivityWriterService")).init(ds);
+                var reportedUtc = arguments.submission.reportedAtUtc ?: "";
+                if (!canonicalActivityService.isNewOperationalReport(arguments.floatPlanId,arguments.userId,reportedUtc)) {
+                    canonicalPayload = {"history_only"=true, "status_label"=statusVal, "note_body"=noteVal};
+                    if (activeCruiseLocation.hasLocation) {
+                        canonicalPayload.location = activeCruiseLocation.location;
+                        result["gpsDisposition"] = "ACCEPTED";
+                    }
+                    var receivedUtc = createObject("java","java.time.Instant").now().toString();
+                    canonicalActivityResult = canonicalActivityService.recordActiveCruiseCheckin(
+                        floatPlanId=arguments.floatPlanId, userId=arguments.userId, status=monitoringStatusVal,
+                        checkinContext=contextVal, occurredAtUtc=left(replace(len(reportedUtc) ? reportedUtc : receivedUtc,"T"," "),19),
+                        submission=arguments.submission, payload=canonicalPayload);
+                    if (!canonicalActivityResult.SUCCESS) throw(type="FPW.CanonicalWebCheckinRequired",message="Historical check-in could not be recorded.");
+                    result["canonicalCheckinId"] = canonicalActivityResult.canonicalCheckinId;
+                    result["historyOnly"] = true;
+                    result.SUCCESS = true;
+                    result.MESSAGE = "Check-in recorded in trip history.";
+                    return result;
+                }
+            }
             if (
                 planStatusVal EQ "ACTIVE"
                 AND routeInstanceIdVal GT 0
                 AND isDate(departureTimeVal)
             ) {
                 qRouteProgress = queryExecute(
-                    "SELECT COUNT(*) AS started_count
-                     FROM route_instance_leg_progress
-                     WHERE route_instance_id = :routeInstanceId
-                       AND user_id = :userId
-                       AND (
-                           leg_started_at IS NOT NULL
-                           OR completed_at IS NOT NULL
-                           OR UPPER(TRIM(COALESCE(status, ''))) IN ('STARTED','IN_PROGRESS','COMPLETED')
-                       )",
+                    "SELECT ri.status AS route_status, COUNT(l.id) AS leg_count,
+                            SUM(p.leg_started_at IS NOT NULL OR p.completed_at IS NOT NULL OR COALESCE(p.status,'') IN ('STARTED','IN_PROGRESS','COMPLETED')) AS started_count,
+                            SUM(p.completed_at IS NOT NULL OR COALESCE(p.status,'')='COMPLETED') AS completed_count
+                     FROM route_instances ri
+                     LEFT JOIN route_instance_legs l ON l.route_instance_id=ri.id
+                     LEFT JOIN route_instance_leg_progress p ON p.route_instance_id=ri.id AND p.user_id=ri.user_id AND p.leg_order=l.leg_order
+                     WHERE ri.id=:routeInstanceId AND ri.user_id=:userId GROUP BY ri.id,ri.status",
                     {
                         routeInstanceId = { value = routeInstanceIdVal, cfsqltype = "cf_sql_integer" },
                         userId = { value = arguments.userId, cfsqltype = "cf_sql_integer" }
@@ -7439,6 +7463,25 @@
                 isOperationallyUnstarted = !routeProgressStarted;
                 isPreDepartureUnstarted = isOperationallyUnstarted;
             }
+
+            var betweenLegs = qRouteProgress.recordCount AND val(qRouteProgress.completed_count[1]) GT 0
+                AND val(qRouteProgress.completed_count[1]) LT val(qRouteProgress.leg_count[1])
+                AND val(qRouteProgress.started_count[1]) EQ val(qRouteProgress.completed_count[1]);
+            var resumeOptions = {};
+            if (monitoringStatusVal EQ "SECURE_FOR_NIGHT") {
+                if (planStatusVal NEQ "ACTIVE" OR !qRouteProgress.recordCount
+                    OR listFindNoCase("COMPLETED,CLOSED,CANCELLED,CANCELED", qRouteProgress.route_status[1])
+                    OR val(qRouteProgress.completed_count[1]) GTE val(qRouteProgress.leg_count[1])) {
+                    return {SUCCESS=false,ERROR="SECURE_VESSEL_UNAVAILABLE",MESSAGE="This trip has no remaining legs to secure."};
+                }
+                if (structKeyExists(arguments.submission,"expectedResumeLocal")) {
+                    monitoringService = createObject("component",resolveApiV1ComponentPath("monitor")).init(ds);
+                    resumeOptions.expectedResumeUtc = monitoringService.secureVesselResumeUtc(arguments.submission.expectedResumeLocal,departureTimeZoneVal);
+                    if (!len(resumeOptions.expectedResumeUtc)) return {SUCCESS=false,ERROR="INVALID_RESUME_TIME",
+                        MESSAGE="Choose a future resume date and time that occurs once in the trip time zone."};
+                }
+            }
+            if (betweenLegs AND monitoringStatusVal EQ "ON_TRACK" AND currentContextVal EQ "overnight") contextVal = "overnight";
 
             if (isPreDepartureUnstarted) {
                 if (monitoringStatusVal EQ "DELAYED") {
@@ -7456,7 +7499,7 @@
                 if (monitoringStatusVal EQ "SECURE_FOR_NIGHT") {
                     result.SUCCESS = false;
                     result.ERROR = "PRE_DEPARTURE_SECURE_NOT_ALLOWED";
-                    result.MESSAGE = "Secure for the Night is available after the cruise has started.";
+                    result.MESSAGE = "Secure Vessel is available after the cruise has started.";
                     return result;
                 }
                 if (monitoringStatusVal EQ "NEED_ATTENTION") {
@@ -7607,7 +7650,9 @@
                 );
 
                 monitoringService = createObject("component", resolveApiV1ComponentPath("monitor")).init();
-                monitoringResult = monitoringService.recordMonitoringCheckin(arguments.floatPlanId, monitoringStatusVal);
+                if (len(arguments.submission.reportedAtUtc ?: "")) resumeOptions.reportedAtUtc = arguments.submission.reportedAtUtc;
+                monitoringResult = monitoringService.recordMonitoringCheckin(arguments.floatPlanId,
+                    (betweenLegs AND monitoringStatusVal EQ "ON_TRACK" AND currentContextVal EQ "overnight") ? "SECURE_FOR_NIGHT" : monitoringStatusVal, resumeOptions);
                 if (
                     !structKeyExists(monitoringResult, "SUCCESS")
                     OR monitoringResult.SUCCESS NEQ true
@@ -7691,6 +7736,7 @@
                         "is_overnight_transition" = isOvernightTransition,
                         "legacy_history_not_backfilled" = true
                     };
+                    if (betweenLegs) canonicalPayload["between_legs"] = true;
                     if (
                         structKeyExists(activeCruiseLocation, "hasLocation")
                         AND activeCruiseLocation.hasLocation
@@ -7980,8 +8026,7 @@
             var qPlan = queryNew("");
             var overnightTimingService = createObject("component", resolveApiV1ComponentPath("OvernightTimingService")).init();
             var normalizedDailyStart = overnightTimingService.normalizeLocalDayStartTime(arguments.dailyStartLocalTime);
-            var monitoringService = {};
-            var refreshResult = {};
+
             var lockedAccessGate = {};
 
             if (arguments.floatPlanId LTE 0) {
@@ -8037,14 +8082,7 @@
                     { datasource = ds }
                 );
 
-                monitoringService = createObject("component", resolveApiV1ComponentPath("monitor")).init();
-                refreshResult = monitoringService.refreshSecureForNightCheckpoint(arguments.floatPlanId);
-                if (!structKeyExists(refreshResult, "SUCCESS") OR refreshResult.SUCCESS NEQ true) {
-                    throw(
-                        message = "Unable to refresh overnight monitoring timing.",
-                        detail = serializeJSON(refreshResult)
-                    );
-                }
+                // Daily Start supplies a default for the next secure action. The current checkpoint belongs to the captain.
             }
 
             result.SUCCESS = true;

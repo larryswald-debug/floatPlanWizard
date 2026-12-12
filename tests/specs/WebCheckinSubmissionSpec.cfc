@@ -98,6 +98,26 @@ component extends="testbox.system.BaseSpec" output="false" {
         var other=createTrip();expect(send(lookup,login(other)).status).toBe(403);
         lookup.status="Delayed";expect(send(lookup).status).toBe(400);expect(tally()).toBe(before);
       });
+      it("orders two reports when writing the first check-in spans a clock-second boundary",function(){
+        var first=body();
+        first.offlineCreatedAtUtc=createObject("java","java.time.Instant").now().minusSeconds(15).toString();
+        var accepted=send(first).body;
+        expect(accepted.SUCCESS).toBeTrue();
+        expect(accepted.historyOnly ?: false).toBeFalse();
+        // Model the plan write occurring one second before the monitoring write for this same submission.
+        var args={plan=f.planId,key="fpw:web-checkin:" & first.webSubmissionId};
+        sql("UPDATE floatplan_events e JOIN floatplan_monitoring m ON m.float_plan_id=e.floatplan_id
+             SET e.occurred_at_utc=m.last_checkin_at - INTERVAL 1 SECOND
+             WHERE e.floatplan_id=:plan AND e.idempotency_key=:key",args);
+        var second=body("Changed Plan");
+        second.offlineCreatedAtUtc=sql("SELECT DATE_FORMAT(last_checkin_at,'%Y-%m-%dT%H:%i:%sZ') reported
+             FROM floatplan_monitoring WHERE float_plan_id=:plan",args).reported[1];
+        var next=send(second).body;
+        expect(next.SUCCESS).toBeTrue();
+        expect(next.historyOnly ?: false).toBeFalse("The original reported times establish the order.");
+        expect(sql("SELECT last_checkin_status FROM floatplan_monitoring WHERE float_plan_id=:plan",args).last_checkin_status[1]).toBe("CHANGED_PLAN");
+      });
+
       it("requires a stable ID for all five web status actions",function(){
         for(var kind in ["On Track","Delayed","Changed Plan","Assistance Needed","Secure for the Night"]){
           var b=body(kind);structDelete(b,"webSubmissionId");expect(send(b).status).toBe(400);
@@ -119,7 +139,7 @@ component extends="testbox.system.BaseSpec" output="false" {
     }
     var f=fix.createTrip();arrayAppend(trips,f);
     sql("UPDATE floatplan_monitoring SET is_monitoring_enabled=1,monitor_state='ACTIVE' WHERE float_plan_id=:id",{id=f.planId});
-    sql("UPDATE floatplans SET departureTime=UTC_TIMESTAMP()-INTERVAL 1 HOUR,departureTimeUTC=UTC_TIMESTAMP()-INTERVAL 1 HOUR,returnTime=UTC_TIMESTAMP()+INTERVAL 1 DAY,dailyStartLocalTime='08:00:00',departureTZ='UTC',departTimezone='UTC',route_day_number=1,returnTimeUTC=UTC_TIMESTAMP()+INTERVAL 1 DAY WHERE floatPlanId=:id",{id=f.planId});
+    sql("UPDATE floatplans SET activatedAt=UTC_TIMESTAMP()-INTERVAL 2 HOUR,departureTime=UTC_TIMESTAMP()-INTERVAL 1 HOUR,departureTimeUTC=UTC_TIMESTAMP()-INTERVAL 1 HOUR,returnTime=UTC_TIMESTAMP()+INTERVAL 1 DAY,dailyStartLocalTime='08:00:00',departureTZ='UTC',departTimezone='UTC',route_day_number=1,returnTimeUTC=UTC_TIMESTAMP()+INTERVAL 1 DAY WHERE floatPlanId=:id",{id=f.planId});
     sql("UPDATE route_instances SET status='ACTIVE',started_at=UTC_TIMESTAMP()-INTERVAL 1 HOUR WHERE id=:r",{r=f.routeId});
     sql("INSERT INTO route_instance_legs(route_instance_id,leg_order,start_name,end_name,base_dist_nm,lock_count) VALUES(:r,1,'Test marina','Test anchorage',5,0)",{r=f.routeId});
     sql("INSERT INTO route_instance_leg_progress(user_id,route_instance_id,leg_order,status,leg_started_at) VALUES(:u,:r,1,'STARTED',UTC_TIMESTAMP()-INTERVAL 1 HOUR)",{u=f.userId,r=f.routeId});
@@ -147,7 +167,7 @@ component extends="testbox.system.BaseSpec" output="false" {
     var auth=callHttp(c,"auth.cfc?method=handle","POST",{action="login",email=f.email,password=f.password,csrfToken=b.CSRF_TOKEN});
     expect(auth.body.AUTH).toBeTrue();c.csrf=auth.body.CSRF_TOKEN;return c;
   }
-  private struct function body(string kind="On Track"){return {floatPlanId=f.planId,status=arguments.kind,webSubmissionId=uuid()};}
+  private struct function body(string kind="On Track"){return {floatPlanId=f.planId,status=arguments.kind,offlineCreatedAtUtc=createObject("java","java.time.Instant").now().toString(),webSubmissionId=uuid()};}
   private struct function withGPS(required struct b) {
     b.location={source="ACTIVE_CRUISE_WEB",latitude=36.5,longitude=-75.5,accuracyMeters=14,capturedAtUtc=stamp()};
     return b;

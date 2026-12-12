@@ -1144,12 +1144,12 @@
                             monitorStateLabel = "Assistance Needed";
                             break;
                         case "SECURE_FOR_NIGHT":
-                            voyageProgressStatusLabel = "Secure for the Night";
+                            voyageProgressStatusLabel = "Vessel secured";
                             voyageProgressStatusVariant = "good";
-                            voyageProgressStatusCopy = "The latest check-in secured the trip for the night until the next local morning check-in.";
-                            monitoringSummary = "Secure for the night until the next local morning check-in";
-                            monitorStateTextHtml = "<strong>Secure for the night</strong><br />Monitoring resumes at the next local morning check-in.";
-                            monitorStateLabel = "Secure for the Night";
+                            voyageProgressStatusCopy = "The captain has secured the vessel.";
+                            monitoringSummary = voyageProgressStatusLabel;
+                            monitorStateTextHtml = "<strong>Vessel secured</strong>";
+                            monitorStateLabel = voyageProgressStatusLabel;
                             break;
                     }
                 }
@@ -1192,6 +1192,20 @@
 		                ownerUserId=streamRow.owner_user_id,
 		                opts=timelineOptions
 		            );
+                if ((followProjection.routeTimeline.available ?: false) AND isArray(followTimeline.legs ?: "")) {
+                    var projectionsByOrder = {};
+                    for (var legProjection in followProjection.routeTimeline.legs) {
+                        projectionsByOrder[toString(legProjection.routeLegOrder)] = legProjection;
+                    }
+                    for (var followLeg in followTimeline.legs) {
+                        var projected = projectionsByOrder[toString(followLeg.leg_order)] ?: {};
+                        if (structIsEmpty(projected) OR projected.isCompleted) continue;
+                        followLeg["projected_departure_utc"] = projected.departureUtc;
+                        followLeg["projected_arrival_utc"] = projected.arrivalUtc;
+                        followLeg["projected_departure_label"] = formatVoyageUtcDisplayLabel(projected.departureUtc, departureTimeZoneVal);
+                        followLeg["projected_arrival_label"] = formatVoyageUtcDisplayLabel(projected.arrivalUtc, departureTimeZoneVal);
+                    }
+                }
                     routeMapActiveLegOrder = (structKeyExists(routeMap, "active_leg_order") ? val(routeMap.active_leg_order) : 0);
                     awaitingDepartureState = (tripStarted AND structKeyExists(routeMap, "awaiting_departure") AND routeMap.awaiting_departure EQ true);
                     if (awaitingDepartureState AND hasActualResumeAt) {
@@ -1656,7 +1670,7 @@
                 "journey_departed_meta"=journeyDepartedLabel,
                 "journey_departed_meta_utc"=journeyDepartedUtc,
                 "journey_checkin_value"=(len(actualCheckInLabel) ? "Checked in at " & actualCheckInLabel : "Checked in at --"),
-                "journey_checkin_meta"=(isOvernightCheckIn ? "Arrived and secure for the night. Next update expected tomorrow morning." : elapsedCheckInLabel),
+                "journey_checkin_meta"=(isOvernightCheckIn ? "The vessel is secured." : elapsedCheckInLabel),
                 "card_status_copy"=voyageProgressStatusCopy,
                 "voyage_progress_status_copy"=voyageProgressStatusCopy,
                 "card_location_copy"="Heading toward the current active route target.",
@@ -1994,7 +2008,7 @@
                     statusLabel = "Assistance Needed";
                     statusVariant = "danger";
                 } else if (lastCheckinStatusVal EQ "SECURE_FOR_NIGHT" OR normalizeCheckInContext(isNull(qPlan.checkin_context[1]) ? "" : qPlan.checkin_context[1]) EQ "overnight") {
-                    statusLabel = "Secure for the Night";
+                    statusLabel = "Vessel secured";
                     statusVariant = "good";
                 }
             }
@@ -6658,7 +6672,10 @@
                 out.pinned.updated_label = lastCheckinLabel;
                 out.body.journey_checkin_value = "Checked in at " & lastCheckinLabel;
             }
-            if (len(nextExpectedLabel)) {
+            if ((monitoring.secureForNight ?: false) AND len(publicAuthorityText(monitoring,"secureUntilLocalLabel"))) {
+                out.body.journey_checkin_meta = "Vessel secured. Expected resume: " & monitoring.secureUntilLocalLabel
+                    & (len(nextExpectedLabel) ? ". Next expected check-in: " & nextExpectedLabel : "");
+            } else if (len(nextExpectedLabel)) {
                 out.body.journey_checkin_meta = "Next expected: " & nextExpectedLabel;
             } else if (len(tripStateHelper)) {
                 out.body.journey_checkin_meta = tripStateHelper;

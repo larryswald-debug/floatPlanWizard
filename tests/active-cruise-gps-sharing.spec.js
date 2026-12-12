@@ -30,8 +30,17 @@ async function verifyFollowPositions(browser, base, fixture) {
       await page.waitForFunction(() => !Object.keys(sessionStorage).some(key => key.startsWith('fpw.web.checkin.')));
       return response.request().postDataJSON();
     };
+    // Activation and the first check-in's route start have whole-second timestamps.
+    // Capture newer operational fixes strictly after their recorded second.
+    async function afterOperationalSecond() {
+      const response = await captain.request.get(base + '/api/v1/companion.cfc?method=handle&action=current&returnFormat=json');
+      const current = await response.json();
+      await page.waitForFunction(stamp => Date.now() >= Date.parse(stamp) + 1000, current.generatedAtUtc);
+    }
     await page.goto(cruise);
+    await afterOperationalSecond();
     const first = await checkin();
+    await afterOperationalSecond();
     requireResult(first.location.latitude === 27.11111 && first.location.longitude === -82.22222,
       'The website did not send the acquired coordinates.');
     await page.goto(cruise);
@@ -75,7 +84,8 @@ async function verifyFollowPositions(browser, base, fixture) {
     const sync = async () => (await captain.request.post(base + '/api/v1/companion.cfc?method=handle&action=checkin', {
       headers: {'X-CSRF-Token': token}, data: mobile
     })).json();
-    requireResult((await sync()).SUCCESS && (await sync()).duplicate, 'Companion sync or replay failed.');
+    const historical = await sync();
+    requireResult(historical.SUCCESS && historical.historyOnly && (await sync()).duplicate, 'Historical Companion sync or replay failed.');
 
     const gps = async invite => {
       const response = await visitor.request.post(base + '/api/v1/followGps.cfc?method=latest', {

@@ -55,7 +55,7 @@
       } catch (error) { /* History retains the operation ID when tab storage is restricted. */ }
       try {
         const entry = {...history.state};
-        if (record) entry[storageKey] = {id:record.id,status:record.status,hadGps:record.hadGps};
+        if (record) entry[storageKey] = {id:record.id,status:record.status,hadGps:record.hadGps,expectedResumeLocal:record.expectedResumeLocal};
         else delete entry[storageKey];
         history.replaceState(entry, '');
       } catch (error) { /* The immutable live copy can still be retried. */ }
@@ -63,7 +63,7 @@
 
     async function persist(payload) {
       immutable = JSON.stringify(payload);
-      saved = {id:payload.webSubmissionId, status:payload.status, hadGps:Boolean(payload.location)};
+      saved = {id:payload.webSubmissionId, status:payload.status, hadGps:Boolean(payload.location), expectedResumeLocal:payload.expectedResumeLocal};
       try {
         if (crypto.subtle) {
           const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -101,7 +101,7 @@
         if (saved) {
           // A previous POST may have committed even when the browser lost its response.
           // Read its receipt before starting another operation, including after a reload.
-          const sameStatus = saved.status === payload.status;
+          const sameStatus = saved.status === payload.status && saved.expectedResumeLocal === payload.expectedResumeLocal;
           let receipt;
           try {
             receipt = await request(endpoint, {floatPlanId:trip, webSubmissionId:saved.id, reconcileOnly:true});

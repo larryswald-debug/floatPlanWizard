@@ -192,6 +192,7 @@
                     FROM floatplan_events
                     WHERE floatplan_id = :floatPlanId
                       AND voided_at_utc IS NULL
+                      AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.history_only')),'false') <> 'true'
                     ORDER BY occurred_at_utc ASC, id ASC
                 ", {
                     floatPlanId = { value = arguments.floatPlanId, cfsqltype = "cf_sql_integer" }
@@ -870,8 +871,8 @@
                         statusLabel = "Delayed";
                         statusDetail = "Current leg progress is paused by the latest Delayed check-in.";
                     } else if (openType EQ "PAUSED_SECURE_FOR_NIGHT") {
-                        statusLabel = "Secure for the Night";
-                        statusDetail = "Current leg progress is paused for secure overnight.";
+                        statusLabel = "Vessel secured";
+                        statusDetail = "Current leg progress is paused while the vessel is secured.";
                     }
                 }
             }
@@ -1011,22 +1012,23 @@
                 };
             }
 
+            if (arrayLen(openSegments)) {
+                openType = safeString(openSegments[arrayLen(openSegments)].segmentType);
+                isPaused = (left(openType, 7) EQ "PAUSED_");
+                expectedResumeAtUtc = openSegments[arrayLen(openSegments)].expectedResumeAtUtc;
+            }
+
             if (!structKeyExists(arguments.currentLegProgress, "available") OR !arguments.currentLegProgress.available OR arguments.speedKn LTE 0) {
                 return {
                     "available" = false,
                     "authority" = "projection",
                     "reason" = "Missing current leg progress or effective speed.",
                     "etaUtc" = "",
-                    "paused" = false,
+                    "paused" = openType EQ "PAUSED_SECURE_FOR_NIGHT",
+                    "expectedResumeAtUtc" = openType EQ "PAUSED_SECURE_FOR_NIGHT" ? expectedResumeAtUtc : "",
                     "remainingDurationSeconds" = 0,
                     "remainingDurationLabel" = formatDurationSecondsLabel(0)
                 };
-            }
-
-            if (arrayLen(openSegments)) {
-                openType = safeString(openSegments[arrayLen(openSegments)].segmentType);
-                isPaused = (left(openType, 7) EQ "PAUSED_");
-                expectedResumeAtUtc = openSegments[arrayLen(openSegments)].expectedResumeAtUtc;
             }
 
             if (structCount(arguments.filedTiming)) {
@@ -1044,7 +1046,8 @@
                 etaDt = dateAdd("s", round(remainingSeconds), arguments.asOfUtc);
             }
             if (isDate(etaDt)) {
-                remainingDurationSeconds = max(0, dateDiff("s", arguments.asOfUtc, etaDt));
+                remainingDurationSeconds = openType EQ "PAUSED_SECURE_FOR_NIGHT" ? round(remainingSeconds)
+                    : max(0, dateDiff("s", arguments.asOfUtc, etaDt));
             }
 
             return {
@@ -1277,6 +1280,10 @@
                     }
                 } else {
                     departureDt = (isDate(priorArrivalDt) ? priorArrivalDt : "");
+                    if (legOrder EQ currentLegOrder AND timeline.paused AND len(timeline.expectedResumeAtUtc)) {
+                        var secureResume = parseIsoUtc(timeline.expectedResumeAtUtc);
+                        departureDt = isDate(departureDt) ? maxDate(departureDt,secureResume) : secureResume;
+                    }
                     if (isDate(departureDt)) {
                         if (manualDelayMinutes GT 0 AND !manualDelayAppliedToFuture) {
                             departureDt = dateAdd("n", manualDelayMinutes, departureDt);

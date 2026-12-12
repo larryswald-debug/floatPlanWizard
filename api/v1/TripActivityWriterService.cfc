@@ -8,6 +8,58 @@
         </cfscript>
     </cffunction>
 
+    <!--- Called under the existing trip write lock, before any operational mutation. --->
+    <cffunction name="isNewOperationalReport" access="public" returntype="boolean" output="false">
+        <cfargument name="floatPlanId" type="numeric" required="true">
+        <cfargument name="userId" type="numeric" required="true">
+        <cfargument name="reportedAtUtc" type="string" required="true">
+        <cfscript>
+            if (!len(arguments.reportedAtUtc)) return false;
+            var instants = createObject("java","java.time.Instant");
+            var reported = instants.parse(arguments.reportedAtUtc);
+            if (reported.isAfter(instants.now())) return false;
+            var params = {plan=arguments.floatPlanId, owner=arguments.userId,
+                second=left(replace(arguments.reportedAtUtc,"T"," "),19)};
+            // Route actions and monitoring transitions are stored only to the second.
+            // A report within that same second cannot establish which happened first.
+            var barrier = queryExecute("SELECT 1 FROM floatplans fp
+                WHERE fp.floatplanId=:plan AND fp.userId=:owner AND (
+                    fp.activatedAt >= :second
+                    OR EXISTS (SELECT 1 FROM route_instance_leg_progress p
+                        WHERE p.route_instance_id=fp.route_instance_id AND p.user_id=fp.userId
+                        AND (p.leg_started_at >= :second OR p.completed_at >= :second))
+                    OR EXISTS (SELECT 1 FROM floatplan_events e WHERE e.floatplan_id=:plan
+                        AND e.user_id=:owner AND e.voided_at_utc IS NULL AND e.occurred_at_utc >= :second
+                        AND e.event_type IN ('ROUTE_LEG_STARTED','ROUTE_LEG_COMPLETED','LEG_STARTED','LEG_COMPLETED','FLOATPLAN_CLOSED'))
+                    OR EXISTS (SELECT 1 FROM voyage_posts p JOIN voyage_streams s ON s.id=p.stream_id
+                        WHERE s.floatplan_id=:plan AND s.owner_user_id=:owner AND p.created_utc >= :second
+                        AND p.event_type='delay_added')
+                    OR EXISTS (SELECT 1 FROM floatplan_monitor_events m WHERE m.float_plan_id=:plan
+                        AND m.user_id=:owner AND m.event_at >= :second
+                        AND m.event_type IN ('MONITORING_STARTED','CHECKIN_LATE','CHECKIN_MISSED','CAPTAIN_ALERTED','CONTACT_ALERTED','MONITORING_CLOSED'))
+                    OR EXISTS (SELECT 1 FROM floatplan_monitoring m WHERE m.float_plan_id=:plan
+                        AND (m.missed_at >= :second OR m.escalated_at >= :second OR (m.last_checkin_at >= :second
+                            AND NOT EXISTS (SELECT 1 FROM floatplan_monitor_events me
+                                WHERE me.monitoring_id=m.id AND me.event_type='CHECKIN_RECEIVED' AND me.event_at=m.last_checkin_at)))))",
+                params,{datasource=variables.datasource});
+            if (barrier.recordCount) return false;
+            var checks = queryExecute("SELECT JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.reported_at_utc')) AS reportedUtc
+                FROM floatplan_events WHERE floatplan_id=:plan AND user_id=:owner AND voided_at_utc IS NULL
+                    AND event_type='CHECKIN_RECEIVED' AND occurred_at_utc >= :second
+                    AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload_json,'$.history_only')),'false') <> 'true'
+                UNION ALL
+                SELECT JSON_UNQUOTE(JSON_EXTRACT(meta_json,'$.reported_at_utc'))
+                FROM floatplan_monitor_events WHERE float_plan_id=:plan AND user_id=:owner
+                    AND event_type='CHECKIN_RECEIVED' AND event_at >= :second",
+                params,{datasource=variables.datasource});
+            for (var prior in checks) {
+                if (!len(prior.reportedUtc ?: "")) return false;
+                if (!reported.isAfter(instants.parse(prior.reportedUtc))) return false;
+            }
+            return true;
+        </cfscript>
+    </cffunction>
+
     <cffunction name="recordActiveCruiseCheckin" access="public" returntype="struct" output="false">
         <cfargument name="floatPlanId" type="numeric" required="true">
         <cfargument name="userId" type="numeric" required="true">
@@ -60,6 +112,8 @@
                 return out;
             }
             routeCtx = resolveCurrentRouteLeg(planCtx.routeInstanceId, arguments.userId);
+            var historyOnly = payloadVal.history_only ?: false;
+            if (historyOnly) routeCtx.routeLegOrder = 0;
             expectedResumeAt = resolveExpectedResumeAt(payloadVal, planCtx);
             payloadVal.canonical_phase = "2B";
             payloadVal.canonical_write_scope = "active_cruise_checkin";
@@ -91,7 +145,7 @@
                     if (structKeyExists(arguments.submission,"reportedAtUtc") && len(arguments.submission.reportedAtUtc)) {
                         payloadVal["reported_at_utc"]=arguments.submission.reportedAtUtc;
                     }
-                    openSegments = getOpenSegmentsForUpdate(arguments.floatPlanId);
+                    openSegments = historyOnly ? [] : getOpenSegmentsForUpdate(arguments.floatPlanId);
                     if (arrayLen(openSegments) GT 1) {
                         throw(
                             message = "Multiple open canonical activity segments were detected.",
@@ -102,7 +156,7 @@
                         currentSegmentType = openSegments[1].segmentType;
                     }
 
-                    if (shouldWriteRouteState) {
+                    if (shouldWriteRouteState AND !historyOnly) {
                         cutoverEventId = ensureCanonicalTrackingStartedInternal(
                             planCtx,
                             routeCtx,
@@ -129,6 +183,10 @@
                     );
                     if (stableWeb && (!insertInfo.created || !checkinEventId)) throw(type="FPW.WebSubmissionConflict",message="Submission already recorded.");
                     out["canonicalCheckinId"]=checkinEventId;
+                    if (historyOnly) {
+                        out.SUCCESS = true;
+                        return out;
+                    }
                     structDelete(payloadVal,"location");
                     structDelete(payloadVal,"companion_event_id");
                     structDelete(payloadVal,"reported_at_utc");
@@ -158,6 +216,10 @@
                             openSegment(planCtx, routeCtx, "PAUSED_SECURE_FOR_NIGHT", arguments.occurredAtUtc, expectedResumeAt, "", stateEventId);
                             arrayAppend(out.SEGMENTS, "CLOSED_UNDERWAY");
                             arrayAppend(out.SEGMENTS, "OPENED_PAUSED_SECURE_FOR_NIGHT");
+                        } else if (currentSegmentType EQ "PAUSED_SECURE_FOR_NIGHT") {
+                            queryExecute("UPDATE floatplan_activity_segments SET expected_resume_at_utc=:resume
+                                WHERE id=:id AND ended_at_utc IS NULL", {id=openSegments[1].id,
+                                resume=utcTimestampParameter(expectedResumeAt,true)},{datasource=variables.datasource});
                         } else if (currentSegmentType EQ "PAUSED_DELAYED") {
                             closeSegment(openSegments[1].id, arguments.occurredAtUtc, stateEventId);
                             openSegment(planCtx, routeCtx, "PAUSED_SECURE_FOR_NIGHT", arguments.occurredAtUtc, expectedResumeAt, "", stateEventId);
@@ -185,7 +247,7 @@
                             arrayAppend(out.SEGMENTS, "CLOSED_UNDERWAY");
                             arrayAppend(out.SEGMENTS, "OPENED_PAUSED_DELAYED");
                         }
-                    } else if (statusVal EQ "ON_TRACK") {
+                    } else if (statusVal EQ "ON_TRACK" AND !(payloadVal.between_legs ?: false)) {
                         if (arrayLen(openSegments) EQ 0) {
                             openSegment(planCtx, routeCtx, "UNDERWAY", arguments.occurredAtUtc, "", "", checkinEventId);
                             arrayAppend(out.SEGMENTS, "OPENED_UNDERWAY");
@@ -479,7 +541,7 @@
                     WHEN UPPER(TRIM(status)) = 'COMPLETED' THEN 3
                     ELSE 2
                   END,
-                  leg_order DESC
+                  leg_order ASC
                 LIMIT 1
             ", {
                 routeInstanceId = { value = arguments.routeInstanceId, cfsqltype = "cf_sql_integer" },

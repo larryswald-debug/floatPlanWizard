@@ -55,7 +55,7 @@ component extends="testbox.system.BaseSpec" output="false" {
         var result=send("paired",offline).body;expect(result.SUCCESS).toBeTrue(serializeJSON(result));
         expect(send("paired",offline).body.duplicate).toBeTrue();
         var log=readLog(f.invite); expect(log.count).toBe(2);
-        var row=log.entries[1];expect(row.statusLabel).toBe("Delayed");expect(row.hasGps).toBeTrue();
+        var row=log.entries[2];expect(row.statusLabel).toBe("Delayed");expect(row.hasGps).toBeTrue();
         expect(row.latitude).toBe(0);expect(row.longitude).toBe(0);expect(row.occurredAtUtc).toBe(offline.offlineCreatedAtUtc);
         var history=monitor.historyForTest(f.userId,f.planId,"UTC");
         var item=history[history[1].sourceCode=="COMPANION_APP" ? 1 : 2];
@@ -64,6 +64,29 @@ component extends="testbox.system.BaseSpec" output="false" {
         var position=follow.forInvite(f.stream,f.invite);expect(position.latitude).toBe(32);
         var payload=db("SELECT payload_json FROM floatplan_events WHERE floatplan_id=:t AND JSON_EXTRACT(payload_json,'$.companion_event_id') IS NOT NULL",{t=f.planId});
         expect(deserializeJSON(payload.payload_json[1]).gps_captured_at_utc).toBe("2026-06-03T05:19:59.876Z");
+      });
+
+      it("keeps a current GPS fix on an unordered report out of the latest position",function(){
+        var first=checkin("On Track","paired");
+        first.location=point(32,-72);
+        var current=send("paired",first).body;
+        expect(current.SUCCESS).toBeTrue();
+        expect(current.historyOnly ?: false).toBeFalse();
+        var unknown=checkin("Assistance Needed","paired");
+        structDelete(unknown,"offlineCreatedAtUtc");
+        unknown.location=point(40,-75);
+        var historical=send("paired",unknown).body;
+        expect(historical.SUCCESS).toBeTrue();
+        expect(historical.historyOnly).toBeTrue();
+        expect(historical.companion.monitoring.lastCheckinLocation.latitude).toBe(32);
+        expect(send("paired",unknown).body.duplicate).toBeTrue();
+        var map=follow.forInvite(f.stream,f.invite,true);
+        expect(map.latitude).toBe(32);
+        expect(structCount(map.entries)).toBe(2);
+        var history=monitor.historyForTest(f.userId,f.planId,"UTC");
+        makePublic(monitor,"findLatestGpsHistoryLocation","latestPointForTest");
+        expect(monitor.latestPointForTest(history).latitude).toBe(32);
+        expect(db("SELECT COUNT(*) n FROM floatplan_alert_history WHERE floatPlanId=:plan",{plan=f.planId}).n[1]).toBe(0);
       });
 
       it("accepts omitted and unusable fixes without borrowing another entry's GPS",function(){
@@ -125,7 +148,7 @@ component extends="testbox.system.BaseSpec" output="false" {
     return {latitude=arguments.lat,longitude=arguments.lon,accuracyMeters=9,capturedAtUtc=createObject("java","java.time.Instant").now().toString()};
   }
   private struct function checkin(required string kind,required string path){
-    var b={status=arguments.kind,floatPlanId=f.planId};
+    var b={status=arguments.kind,floatPlanId=f.planId,offlineCreatedAtUtc=createObject("java","java.time.Instant").now().toString()};
     if(arguments.path=="website") b.webSubmissionId=uuid();else b.mobileSubmissionId="fpw-mobile-" & uuid();
     return b;
   }

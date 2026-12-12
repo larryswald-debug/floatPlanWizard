@@ -41,8 +41,8 @@ component extends="testbox.system.BaseSpec" output="false" {
         };
 
         expect(output.code).toBe("paused_overnight");
-        expect(output.label).toBe("Secure for the Night");
-        expect(output.helperText).toBe("The trip is secure for the night.");
+        expect(output.label).toBe("Vessel secured");
+        expect(output.helperText).toBe("The vessel is secured.");
       });
 
       it("retains the existing paused_secure_for_night helper alias", function() {
@@ -52,7 +52,7 @@ component extends="testbox.system.BaseSpec" output="false" {
             motionState = "paused_overnight",
             safetyState = "normal"
           )
-        ).toBe("The trip is secure for the night.");
+        ).toBe("The vessel is secured.");
       });
 
       it("preserves the underway helper after secure-for-night resume", function() {

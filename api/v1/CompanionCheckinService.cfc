@@ -52,9 +52,11 @@
             transaction action="rollback";
             return isSuccessPayload(canonical) ? receipts.denied("MOBILE_CHECKIN_UNCONFIRMED",503) : canonical;
           }
-          markEventProcessed(inserted.id);
-          response={"SUCCESS"=true,"AUTH"=true,"eventId"=inserted.id,"MESSAGE"="Check-in recorded."};
-          notify=v.status=="Assistance Needed";
+          var historyOnly = canonical.historyOnly ?: false;
+          markEventProcessed(inserted.id,historyOnly);
+          response={"SUCCESS"=true,"AUTH"=true,"eventId"=inserted.id,"MESSAGE"=canonical.MESSAGE};
+          if (historyOnly) response["historyOnly"]=true;
+          notify=v.status=="Assistance Needed" AND !historyOnly;
           receipts.saveReceipt(canonical.canonicalCheckinId,{"digest"=digest,"notification"=notify ? "PENDING" : "NONE","result"=response});
         }
       }
@@ -532,15 +534,18 @@
 
   <cffunction name="markEventProcessed" access="private" returntype="void" output="false">
     <cfargument name="eventId" type="numeric" required="true">
+    <cfargument name="historyOnly" type="boolean" required="false" default="false">
     <cfscript>
       queryExecute(
         "UPDATE floatplan_companion_events
-         SET process_status = 'PROCESSED',
+         SET process_status = :disposition,
+             leg_order = CASE WHEN :disposition = 'HISTORICAL' THEN NULL ELSE leg_order END,
              processed_at_utc = UTC_TIMESTAMP(),
              process_error = NULL,
              updated_utc = UTC_TIMESTAMP()
          WHERE id = :eventId",
         {
+          disposition = arguments.historyOnly ? "HISTORICAL" : "PROCESSED",
           eventId = { value = arguments.eventId, cfsqltype = "cf_sql_bigint" }
         },
         { datasource = variables.datasource }

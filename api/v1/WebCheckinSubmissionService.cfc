@@ -14,6 +14,7 @@ component output="false" {
     for (var name in ["floatPlanId","status","checkinContext","note","offlineCreatedAtUtc"]) {
       arrayAppend(data,structKeyExists(b,name) ? toString(b[name]) : "");
     }
+    if (structKeyExists(b,"expectedResumeLocal")) arrayAppend(data,["expectedResumeLocal",toString(b.expectedResumeLocal)]);
     arrayAppend(data,structKeyExists(b,"location"));
     if (structKeyExists(b,"location")) {
       if (!isStruct(b.location)) throw(type="FPW.InvalidWebPayload");

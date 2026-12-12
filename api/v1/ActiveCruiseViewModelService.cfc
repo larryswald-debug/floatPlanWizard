@@ -1385,7 +1385,10 @@
       var delayedReason = "Please provide a new expected departure time before marking the trip delayed.";
       var changedPlanReason = "Please update and resend the plan if the route or schedule changed.";
       var assistanceReason = "Assistance monitoring is available after the cruise has started.";
-      var secureReason = "Secure for the Night is available after the cruise has started.";
+      var canSecure = !isClosed AND compareNoCase(safeString(arguments.qPlan.status[1]),"ACTIVE") EQ 0
+        AND !listFindNoCase("COMPLETED,CLOSED,CANCELLED,CANCELED", safeString(arguments.qPlan.route_status[1]))
+        AND (isUnderway OR isDelayedPause OR listFindNoCase("awaiting_next_leg,paused_overnight", arguments.motionState) GT 0);
+      var secureReason = "Secure Vessel is available on an unfinished cruise after departure.";
       var baseInputs = {
         "note" = { "required" = false },
         "checkinContext" = { "required" = false },
@@ -1398,12 +1401,13 @@
       return {
         "context" = safeString(arguments.qPlan.checkin_context[1]),
         "lastStatus" = (structKeyExists(arguments.monitoring, "lastCheckinStatus") ? arguments.monitoring.lastCheckinStatus : ""),
+        "secureResumeDefaultLocal" = canSecure ? createObject("component","monitor").init(variables.datasource).getSecureVesselDefaultLocal(arguments.qPlan.floatPlanId[1]) : "",
         "allowedStatusOptions" = [
           { "status" = "On Track", "enabled" = !isClosed, "disabledReason" = (isClosed ? closedReason : ""), "startsTripPreDeparture" = true, "validationError" = "", "inputRequirements" = baseInputs, "confirmationRequired" = false, "confirmationMessage" = "" },
           { "status" = "Delayed", "enabled" = (!isClosed AND !isScheduled), "disabledReason" = (isClosed ? closedReason : (isScheduled ? delayedReason : "")), "startsTripPreDeparture" = false, "validationError" = "PRE_DEPARTURE_DELAY_REQUIRES_NEW_TIME", "inputRequirements" = delayInputs, "confirmationRequired" = false, "confirmationMessage" = "" },
           { "status" = "Changed Plan", "enabled" = (!isClosed AND !isScheduled), "disabledReason" = (isClosed ? closedReason : (isScheduled ? changedPlanReason : "")), "startsTripPreDeparture" = false, "validationError" = "PRE_DEPARTURE_PLAN_CHANGE_REQUIRES_UPDATE", "inputRequirements" = baseInputs, "confirmationRequired" = true, "confirmationMessage" = changedPlanReason },
           { "status" = "Assistance Needed", "enabled" = (!isClosed AND !isScheduled), "disabledReason" = (isClosed ? closedReason : (isScheduled ? assistanceReason : "")), "startsTripPreDeparture" = false, "validationError" = "PRE_DEPARTURE_ASSISTANCE_REQUIRES_START", "inputRequirements" = baseInputs, "confirmationRequired" = true, "confirmationMessage" = "Assistance Needed may notify approved monitoring contacts." },
-          { "status" = "Secure for the Night", "enabled" = (!isClosed AND (isUnderway OR isDelayedPause)), "disabledReason" = (isClosed ? closedReason : ((isUnderway OR isDelayedPause) ? "" : secureReason)), "startsTripPreDeparture" = false, "validationError" = "PRE_DEPARTURE_SECURE_NOT_ALLOWED", "inputRequirements" = baseInputs, "confirmationRequired" = true, "confirmationMessage" = "Confirm the vessel is secure for the night." }
+          { "status" = "Secure for the Night", "enabled" = canSecure, "disabledReason" = (isClosed ? closedReason : (canSecure ? "" : secureReason)), "startsTripPreDeparture" = false, "validationError" = "PRE_DEPARTURE_SECURE_NOT_ALLOWED", "inputRequirements" = baseInputs, "confirmationRequired" = true, "confirmationMessage" = "Confirm the expected resume time." }
         ],
         "validationMessages" = {
           "PRE_DEPARTURE_DELAY_REQUIRES_NEW_TIME" = delayedReason,
@@ -1943,6 +1947,7 @@
         if (
           isStruct(item)
           AND structKeyExists(item, "hasGps")
+          AND !(item.historyOnly ?: false)
           AND item.hasGps EQ true
           AND structKeyExists(item, "latitude")
           AND structKeyExists(item, "longitude")
@@ -2013,6 +2018,9 @@
       var bounds = buildMapBounds(mapLegs);
       var warnings = [];
       var currentPosition = buildCurrentPositionFromCheckInHistory(arguments.checkInHistory);
+      if (!currentPosition.available AND arrayLen(arguments.checkInHistory.items ?: []) EQ 20) {
+        currentPosition = buildCurrentPositionFromCheckInHistory(loadCheckInHistory(arguments.qPlan.userId[1],arguments.qPlan.floatPlanId[1],arguments.qPlan,true));
+      }
 
       if (arrayLen(mapLegs) EQ 0 AND !sharedGeometryAvailable) {
         arrayAppend(warnings, {
@@ -2317,6 +2325,7 @@
     <cfargument name="userId" type="numeric" required="true">
     <cfargument name="floatPlanId" type="numeric" required="true">
     <cfargument name="qPlan" type="query" required="true">
+    <cfargument name="operationalOnly" type="boolean" required="false" default="false">
     <cfscript>
       var qHistory = queryNew("");
       var items = [];
@@ -2341,6 +2350,7 @@
           AND event_type = 'CHECKIN_RECEIVED'
           AND source = 'active_cruise_checkin'
           AND voided_at_utc IS NULL
+          " & (arguments.operationalOnly ? "AND JSON_EXTRACT(payload_json,'$.history_only') IS NULL" : "") & "
         ORDER BY occurred_at_utc DESC, id DESC
         LIMIT 20
       ", {
@@ -2353,7 +2363,7 @@
         statusVal = safeString(qHistory.event_status[i]);
         statusLabel = formatCheckInHistoryStatusLabel(statusVal, payload);
         noteBody = (structKeyExists(payload, "note_body") ? safeString(payload.note_body) : "");
-        occurredUtc = formatUtc(qHistory.occurred_at_utc[i]);
+        occurredUtc = (payload.history_only ?: false) AND len(payload.reported_at_utc ?: "") ? payload.reported_at_utc : formatUtc(qHistory.occurred_at_utc[i]);
         occurredLocal = formatLocalDisplay(qHistory.occurred_at_utc[i], timezone);
         location = (structKeyExists(payload, "location") AND isStruct(payload.location) ? payload.location : {});
         hasGps = (
@@ -2381,6 +2391,7 @@
 
         arrayAppend(items, {
           "id" = safeNumber(qHistory.id[i]),
+          "historyOnly" = payload.history_only ?: false,
           "status" = statusVal,
           "statusLabel" = statusLabel,
           "title" = "Check-in: " & statusLabel,
@@ -3038,7 +3049,7 @@
         case "scheduled": return "Scheduled";
         case "underway": return "Underway";
         case "awaiting_next_leg": return "Awaiting Next Leg";
-        case "paused_overnight": return "Secure for the Night";
+        case "paused_overnight": return "Vessel secured";
         case "paused_delayed": return "Delayed";
         case "late": return "Late";
         case "missed": return "Missed";
@@ -3072,7 +3083,7 @@
         return "Trip progress is paused until Start Next Leg is selected.";
       }
       if (arguments.motionState EQ "paused_overnight") {
-        return "Trip progress is paused for secure overnight.";
+        return "Trip progress is paused while the vessel is secured.";
       }
       if (arguments.motionState EQ "paused_delayed") {
         return "Trip progress is paused by the latest Delayed check-in. Monitoring remains active.";
@@ -3131,7 +3142,7 @@
           out.variant = "danger";
           break;
         case "SECURE_FOR_NIGHT":
-          out.label = "Secure for the Night";
+          out.label = "Vessel secured";
           out.variant = "good";
           break;
       }
@@ -3156,7 +3167,7 @@
       switch (safeString(arguments.tripState)) {
         case "paused_overnight":
         case "paused_secure_for_night":
-          return "The trip is secure for the night.";
+          return "The vessel is secured.";
         case "paused_delayed":
           return "The trip is delayed and monitoring remains active.";
         case "arrived":
